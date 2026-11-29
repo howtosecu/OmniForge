@@ -1034,11 +1034,11 @@ jobs:
           find out/Default/gen -name "registered_field_trials.h" -exec cp -f {} out/Default/gen/experiments/ \; 2>/dev/null || true
 
           echo "[+] Resolving generated header dependencies for Safe Browsing proto extras..."
-          ninja -C out/Default \
-            components/safe_browsing/core/common/proto:csd_proto_extras_to_value_gen \
-            components/safe_browsing/core/common/proto:realtimeapi_proto_extras_to_value_gen \
-            components/safe_browsing/core/common/proto:safebrowsingv5_proto_extras_to_value_gen \
-            components/safe_browsing/core/common/proto:connectors_proto_extras_to_value_gen || true
+          ninja -C out/Default components/safe_browsing/core/common/proto:csd_proto_extras_to_value_gen || true
+          ninja -C out/Default components/safe_browsing/core/common/proto:realtimeapi_proto_extras_to_value_gen || true
+          ninja -C out/Default components/safe_browsing/core/common/proto:safebrowsingv5_proto_extras_to_value_gen || true
+          ninja -C out/Default components/safe_browsing/core/common/proto:realtimeapi_proto_extras_to_value || true
+          ninja -C out/Default components/safe_browsing/core/common/proto:csd_proto_extras_to_value || true
 
           mkdir -p components/safe_browsing/core/common/proto
           mkdir -p out/Default/gen/components/safe_browsing/core/common/proto
