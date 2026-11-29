@@ -1033,6 +1033,16 @@ jobs:
           find out/Default/gen -name "registered_field_trials.h" -exec cp -f {} third_party/webrtc/experiments/ \; 2>/dev/null || true
           find out/Default/gen -name "registered_field_trials.h" -exec cp -f {} out/Default/gen/experiments/ \; 2>/dev/null || true
 
+          echo "[+] Resolving generated header dependencies for Safe Browsing proto extras..."
+          ninja -C out/Default components/safe_browsing/core/common/proto:csd_proto_extras_to_value_gen || true
+
+          mkdir -p components/safe_browsing/core/common/proto
+          mkdir -p out/Default/gen/components/safe_browsing/core/common/proto
+
+          if [ -f "out/Default/gen/components/safe_browsing/core/common/proto/csd.to_value.h" ]; then
+            cp -f out/Default/gen/components/safe_browsing/core/common/proto/csd.to_value.h components/safe_browsing/core/common/proto/ 2>/dev/null || true
+          fi
+
           echo "[+] Clamping generated headers to intermediate epoch (2026-01-02)..."
           if [ -d "out/Default/gen" ]; then
             if command -v gtouch &>/dev/null; then
