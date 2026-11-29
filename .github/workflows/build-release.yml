@@ -1049,6 +1049,18 @@ jobs:
           find out/Default/gen/components/safe_browsing -name "*.to_value.h" -exec cp -f {} components/safe_browsing/core/common/proto/ \; 2>/dev/null || true
           find out/Default/gen/components/safe_browsing -name "*.to_value.h" -exec cp -f {} out/Default/gen/components/safe_browsing/core/common/proto/ \; 2>/dev/null || true
 
+          echo "[+] Resolving generated header dependencies for Enterprise proto extras..."
+          ninja -C out/Default components/enterprise/common/proto:upload_request_response_extras_to_value_gen || true
+          ninja -C out/Default components/enterprise/common/proto:connectors_proto_extras_to_value_gen || true
+          ninja -C out/Default components/enterprise/common/proto:upload_request_response_extras_to_value || true
+          ninja -C out/Default components/enterprise/common/proto:connectors_proto_extras_to_value || true
+
+          mkdir -p components/enterprise/common/proto
+          mkdir -p out/Default/gen/components/enterprise/common/proto
+
+          find out/Default/gen/components/enterprise -name "*.to_value.h" -exec cp -f {} components/enterprise/common/proto/ \; 2>/dev/null || true
+          find out/Default/gen/components/enterprise -name "*.to_value.h" -exec cp -f {} out/Default/gen/components/enterprise/common/proto/ \; 2>/dev/null || true
+
           echo "[+] Clamping generated headers to intermediate epoch (2026-01-02)..."
           if [ -d "out/Default/gen" ]; then
             if command -v gtouch &>/dev/null; then
