@@ -236,20 +236,28 @@ jobs:
                   except Exception as e:
                       print(f'Warning: failed injecting into {ph}: {e}')
           "
-          echo "[+] Neutralizing screen_ai::ScreenAIInstallState in chrome_content_browser_client.cc..."
+          echo "[+] Neutralizing ScreenAI sandbox block in chrome_content_browser_client.cc..."
           python3 -c "
-          import os
+          import os, re
           p = 'chrome/browser/chrome_content_browser_client.cc'
           if os.path.exists(p):
               with open(p, 'r', encoding='utf-8') as f:
                   c = f.read()
-              if 'screen_ai::ScreenAIInstallState::GetInstance()' in c:
-                  c = c.replace('screen_ai::ScreenAIInstallState::GetInstance()', 'nullptr')
+              pat = r'if\s*\(\s*sandbox_type\s*==\s*sandbox::mojom::Sandbox::kScreenAI\s*\)\s*\{[\s\S]*?return\s+serializer->SetParameter[\s\S]*?;\s*\}'
+              if re.search(pat, c):
+                  c = re.sub(pat, 'if (sandbox_type == sandbox::mojom::Sandbox::kScreenAI) {\n    return false;\n  }', c)
                   with open(p, 'w', encoding='utf-8') as f:
                       f.write(c)
-                  print('[✔] Neutralized screen_ai::ScreenAIInstallState::GetInstance() in chrome_content_browser_client.cc')
+                  print('[✔] Neutralized ScreenAI sandbox parameter block in chrome_content_browser_client.cc')
               else:
-                  print('[-] Target string screen_ai::ScreenAIInstallState::GetInstance() not present in ' + p)
+                  sub_pat = r'screen_ai::ScreenAIInstallState::GetInstance\(\)\s*->get_component_binary_path\(\)'
+                  if re.search(sub_pat, c):
+                      c = re.sub(sub_pat, 'base::FilePath()', c)
+                      with open(p, 'w', encoding='utf-8') as f:
+                          f.write(c)
+                      print('[✔] Neutralized ScreenAIInstallState get_component_binary_path in chrome_content_browser_client.cc')
+                  else:
+                      print('[-] ScreenAI block not found in ' + p)
           "
 
       - name: Setup Hermetic Toolchains (Sysroot, Clang & Rust)
@@ -757,20 +765,28 @@ jobs:
                   except Exception as e:
                       print(f'Warning: failed injecting into {ph}: {e}')
           "
-          echo "[+] Neutralizing screen_ai::ScreenAIInstallState in chrome_content_browser_client.cc..."
+          echo "[+] Neutralizing ScreenAI sandbox block in chrome_content_browser_client.cc..."
           python3 -c "
-          import os
+          import os, re
           p = 'chrome/browser/chrome_content_browser_client.cc'
           if os.path.exists(p):
               with open(p, 'r', encoding='utf-8') as f:
                   c = f.read()
-              if 'screen_ai::ScreenAIInstallState::GetInstance()' in c:
-                  c = c.replace('screen_ai::ScreenAIInstallState::GetInstance()', 'nullptr')
+              pat = r'if\s*\(\s*sandbox_type\s*==\s*sandbox::mojom::Sandbox::kScreenAI\s*\)\s*\{[\s\S]*?return\s+serializer->SetParameter[\s\S]*?;\s*\}'
+              if re.search(pat, c):
+                  c = re.sub(pat, 'if (sandbox_type == sandbox::mojom::Sandbox::kScreenAI) {\n    return false;\n  }', c)
                   with open(p, 'w', encoding='utf-8') as f:
                       f.write(c)
-                  print('[✔] Neutralized screen_ai::ScreenAIInstallState::GetInstance() in chrome_content_browser_client.cc')
+                  print('[✔] Neutralized ScreenAI sandbox parameter block in chrome_content_browser_client.cc')
               else:
-                  print('[-] Target string screen_ai::ScreenAIInstallState::GetInstance() not present in ' + p)
+                  sub_pat = r'screen_ai::ScreenAIInstallState::GetInstance\(\)\s*->get_component_binary_path\(\)'
+                  if re.search(sub_pat, c):
+                      c = re.sub(sub_pat, 'base::FilePath()', c)
+                      with open(p, 'w', encoding='utf-8') as f:
+                          f.write(c)
+                      print('[✔] Neutralized ScreenAIInstallState get_component_binary_path in chrome_content_browser_client.cc')
+                  else:
+                      print('[-] ScreenAI block not found in ' + p)
           "
 
       - name: Setup Hermetic Toolchains (Clang & Rust on macOS)
