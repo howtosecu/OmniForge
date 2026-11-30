@@ -236,6 +236,21 @@ jobs:
                   except Exception as e:
                       print(f'Warning: failed injecting into {ph}: {e}')
           "
+          echo "[+] Neutralizing screen_ai::ScreenAIInstallState in chrome_content_browser_client.cc..."
+          python3 -c "
+          import os
+          p = 'chrome/browser/chrome_content_browser_client.cc'
+          if os.path.exists(p):
+              with open(p, 'r', encoding='utf-8') as f:
+                  c = f.read()
+              if 'screen_ai::ScreenAIInstallState::GetInstance()' in c:
+                  c = c.replace('screen_ai::ScreenAIInstallState::GetInstance()', 'nullptr')
+                  with open(p, 'w', encoding='utf-8') as f:
+                      f.write(c)
+                  print('[✔] Neutralized screen_ai::ScreenAIInstallState::GetInstance() in chrome_content_browser_client.cc')
+              else:
+                  print('[-] Target string screen_ai::ScreenAIInstallState::GetInstance() not present in ' + p)
+          "
 
       - name: Setup Hermetic Toolchains (Sysroot, Clang & Rust)
         run: |
@@ -741,6 +756,21 @@ jobs:
                               print(f'[✔] Injected stub SearchifyStarted() into {ph}')
                   except Exception as e:
                       print(f'Warning: failed injecting into {ph}: {e}')
+          "
+          echo "[+] Neutralizing screen_ai::ScreenAIInstallState in chrome_content_browser_client.cc..."
+          python3 -c "
+          import os
+          p = 'chrome/browser/chrome_content_browser_client.cc'
+          if os.path.exists(p):
+              with open(p, 'r', encoding='utf-8') as f:
+                  c = f.read()
+              if 'screen_ai::ScreenAIInstallState::GetInstance()' in c:
+                  c = c.replace('screen_ai::ScreenAIInstallState::GetInstance()', 'nullptr')
+                  with open(p, 'w', encoding='utf-8') as f:
+                      f.write(c)
+                  print('[✔] Neutralized screen_ai::ScreenAIInstallState::GetInstance() in chrome_content_browser_client.cc')
+              else:
+                  print('[-] Target string screen_ai::ScreenAIInstallState::GetInstance() not present in ' + p)
           "
 
       - name: Setup Hermetic Toolchains (Clang & Rust on macOS)
