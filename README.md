@@ -35,9 +35,29 @@ Traditional browsers are built for human consumer navigation, cluttered with pro
 **OmniForge redefines the web platform as an enterprise execution engine:**
 
 - **Autonomous Agentic Infrastructure**: Built natively to interface with modern AI agent frameworks (Playwright, Puppeteer, CDP, custom agents) with maximum execution fidelity and zero friction.
-- **Sovereign & Telemetry-Free Architecture**: Operates with zero third-party telemetry, no background tracking pings, and complete network autonomy.
 - **Hardware-Consistent Execution**: Delivers reproducible rendering across headless servers, containerized Docker clusters, and bare-metal instances without environment distortion.
+- **Enterprise-Grade Stealth Evasion**: Eliminates automation footprints directly at the browser core level rather than relying on fragile userscript shims.
 - **Ultra-Resilient Cloud Deployment**: Optimized resource footprint for high-density concurrency on cloud instances with minimal memory and CPU overhead.
+
+---
+
+## ⚡ Specialized Runtime Editions
+
+OmniForge delivers three tailored runtime editions engineered for distinct operational requirements:
+
+### 1. 🤖 OmniForge Agentic Edition (`agentic`)
+* **Core Focus**: Autonomous AI agent workloads, headless web execution, and zero-telemetry cloud tasks.
+* **Engine Architecture**: Ungoogled Chromium base hardened with **124 Native C++ Runtime Patches**, **Fake ShadowRoot (`fakeShadowRoot`) Engine**, and zero CDP/CDC detection artifacts.
+* **Network Posture**: 100% air-gapped from Google services with 1.15M domain substitution rules for absolute operational privacy.
+
+### 2. 👻 OmniForge Phantom Edition (`phantom`)
+* **Core Focus**: High-fidelity enterprise web scraping, authenticated session automation, and DRM-protected media workflows.
+* **Engine Architecture**: Full upstream Chromium fidelity preserving native video/audio codecs (H.264, AAC), **Widevine L3 DRM**, and WebRTC, paired with deep C++ kernel-level stealth mitigations.
+* **Tactical Advantage**: Operates as a completely indistinguishable "human browser" capable of rendering complex multimedia web applications while neutralizing active client challenges and behavioral heuristics.
+
+### 3. 🛡️ OmniForge Sovereign Edition (`sovereign`)
+* **Core Focus**: Maximum privacy, sovereignty, and hardened research browsing.
+* **Engine Architecture**: Pure Ungoogled Chromium stripped of all background trackers, telemetry daemons, and phone-home endpoints, delivering absolute control over browser state.
 
 ---
 
