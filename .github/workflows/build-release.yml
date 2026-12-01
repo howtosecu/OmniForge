@@ -1240,6 +1240,10 @@ jobs:
     steps:
       - name: Maximize Runner Disk Space & Configure Short Paths
         run: |
+          $JobStartUtc = (Get-Date).ToUniversalTime().ToString("o")
+          "OF_JOB_START_UTC=$JobStartUtc" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "[+] Job start UTC recorded: $JobStartUtc"
+
           git config --global core.longpaths true
 
           Write-Host "[+] Initial Windows disk layout:"
@@ -1294,6 +1298,20 @@ jobs:
 
           $OfBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           Write-Host "[✔] Short build root configured at: $OfRoot"
+
+          $ExclusionPaths = @($OfRoot, (Join-Path $env:USERPROFILE ".cache\ccache"), $env:RUNNER_TEMP, $env:GITHUB_WORKSPACE) | Where-Object { $_ }
+          try {
+            Add-MpPreference -ExclusionPath $ExclusionPaths -ErrorAction Stop
+            Write-Host "[✔] Windows Defender exclusions added for: $($ExclusionPaths -join ', ')"
+          } catch {
+            Write-Host "[!] Windows Defender Add-MpPreference restricted or unavailable: $($_.Exception.Message)"
+          }
+          try {
+            Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop
+            Write-Host "[✔] Windows Defender realtime monitoring disabled for build throughput."
+          } catch {
+            Write-Host "[!] Windows Defender DisableRealtimeMonitoring restricted by policy: $($_.Exception.Message)"
+          }
 
       - name: Checkout OmniForge Repository
         uses: actions/checkout@v4
@@ -1446,15 +1464,21 @@ jobs:
           Write-Host "Downloading engine source tarball v$Version..."
           $Tarball = Join-Path $env:OF_ROOT "engine.tar.xz"
           $Url = "https://commondatastorage.googleapis.com/chromium-browser-official/chromium-$Version.tar.xz"
+
+          $Sw = [System.Diagnostics.Stopwatch]::StartNew()
           curl.exe -fL --retry 5 --retry-connrefused --retry-delay 10 --retry-max-time 1800 -C - $Url -o $Tarball
           if ($LASTEXITCODE -ne 0) { throw "Failed to download $Url" }
+          Write-Host "[+] Phase 1 (curl download) elapsed: $([math]::Round($Sw.Elapsed.TotalSeconds, 1))s"
 
           Write-Host "[+] Extracting tarball into $env:OF_SRC_DIR..."
+          $Sw.Restart()
           & "$env:SystemRoot\System32\tar.exe" -xf $Tarball --strip-components=1 -C $env:OF_SRC_DIR
           if ($LASTEXITCODE -ne 0) { throw "Failed to extract $Tarball" }
           Remove-Item -Path $Tarball -Force
+          Write-Host "[+] Phase 2 (System32\tar.exe extract) elapsed: $([math]::Round($Sw.Elapsed.TotalSeconds, 1))s"
 
           Write-Host "[+] Setting source tree to reproducible past epoch (2026-01-01T00:00:00Z)..."
+          $Sw.Restart()
           @'
           import datetime, os
           root_dir = os.environ["OF_SRC_DIR"]
@@ -1469,6 +1493,7 @@ jobs:
           print("[✔] Layer 0 source timestamps clamped to 2026-01-01T00:00:00Z")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw "Timestamp clamping failed" }
+          Write-Host "[+] Phase 3 (Layer 0 os.utime clamp) elapsed: $([math]::Round($Sw.Elapsed.TotalSeconds, 1))s"
 
       - name: Apply Pruning & Domain Neutralization
         if: ${{ matrix.edition != 'phantom' }}
@@ -1913,13 +1938,19 @@ jobs:
                           pass
           print("[✔] Pre-gen headers resolved and Layer 1 gen timestamps clamped to 2026-01-02T00:00:00Z")
 
-          print("[+] Starting main Chrome binary compilation with soft timeout (310m)...")
+          job_start_str = os.environ.get("OF_JOB_START_UTC", "")
+          elapsed_min = 0.0
+          if job_start_str:
+              job_start = datetime.datetime.fromisoformat(job_start_str.replace("Z", "+00:00"))
+              elapsed_min = (datetime.datetime.now(datetime.timezone.utc) - job_start).total_seconds() / 60.0
+          budget_min = int(min(285, max(60, 330 - int(elapsed_min))))
+          print(f"[+] Starting main Chrome binary compilation with dynamic soft timeout ({budget_min}m; job elapsed={elapsed_min:.1f}m)...")
           proc = subprocess.Popen(["ninja", "-d", "explain", "-C", "out/Default", "chrome"])
           try:
-              rc = proc.wait(timeout=310 * 60)
+              rc = proc.wait(timeout=budget_min * 60)
               print(f"[+] Ninja exited with code {rc}")
           except subprocess.TimeoutExpired:
-              print("[!] Soft timeout (310m) reached. Terminating ninja process tree cleanly for cache checkpoint...")
+              print(f"[!] Soft timeout ({budget_min}m) reached. Terminating ninja process tree cleanly for cache checkpoint...")
               subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], check=False)
               proc.wait(timeout=30)
           '@ | python -
