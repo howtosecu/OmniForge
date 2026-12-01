@@ -1245,25 +1245,31 @@ jobs:
           Write-Host "[+] Initial Windows disk layout:"
           Get-PSDrive -PSProvider FileSystem | Select-Object Name, Root, @{N='FreeGB';E={[math]::Round($_.Free/1GB,2)}}, @{N='UsedGB';E={[math]::Round($_.Used/1GB,2)}} | Format-Table -AutoSize
 
-          # Reclaim space from unused heavy SDKs while keeping VS 2022, Windows Kits, Git, Python, Node intact
-          $CleanupPaths = @(
-            "C:\Android",
-            "C:\Program Files (x86)\Android",
-            "C:\ghcup",
-            "C:\SeleniumWebDrivers",
-            "C:\Strawberry",
-            "C:\rtools43",
-            "C:\rtools44",
-            "C:\Julia",
-            "C:\Program Files\PostgreSQL",
-            "C:\Program Files\MySQL",
-            "C:\Program Files\MongoDB"
-          )
-          foreach ($p in $CleanupPaths) {
-            if (Test-Path $p) {
-              Write-Host "[+] Removing unused directory: $p"
-              Remove-Item -Path $p -Recurse -Force -ErrorAction SilentlyContinue
+          $DrivesBefore = Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Free -gt 0 } | Sort-Object Free -Descending
+          $BestFreeGB = [math]::Round(($DrivesBefore | Select-Object -First 1).Free / 1GB, 2)
+          if ($BestFreeGB -lt 120) {
+            Write-Host "[+] Free space ($BestFreeGB GB) < 120 GB; reclaiming unused SDKs while keeping VS 2022, Windows Kits, Git, Python, Node intact..."
+            $CleanupPaths = @(
+              "C:\Android",
+              "C:\Program Files (x86)\Android",
+              "C:\ghcup",
+              "C:\SeleniumWebDrivers",
+              "C:\Strawberry",
+              "C:\rtools43",
+              "C:\rtools44",
+              "C:\Julia",
+              "C:\Program Files\PostgreSQL",
+              "C:\Program Files\MySQL",
+              "C:\Program Files\MongoDB"
+            )
+            foreach ($p in $CleanupPaths) {
+              if (Test-Path $p) {
+                Write-Host "[+] Removing unused directory: $p"
+                Remove-Item -Path $p -Recurse -Force -ErrorAction SilentlyContinue
+              }
             }
+          } else {
+            Write-Host "[✔] Sufficient free space ($BestFreeGB GB >= 120 GB) available; skipping slow C:\ SDK cleanup."
           }
 
           Write-Host "[+] Disk layout after cleanup:"
@@ -1427,16 +1433,15 @@ jobs:
           Write-Host "[+] Installing gperf and winflexbison3 via Chocolatey..."
           choco install gperf winflexbison3 -y --no-progress
           if ($LASTEXITCODE -ne 0) { throw "Failed to install gperf/winflexbison3" }
-          $GperfCmd = Get-Command gperf -ErrorAction SilentlyContinue
-          if (-not $GperfCmd) {
-            $GperfFound = Get-ChildItem -Path "C:\ProgramData\chocolatey", "C:\Program Files (x86)\GnuWin32" -Recurse -Filter "gperf.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($GperfFound) {
-              Copy-Item $GperfFound.FullName (Join-Path $env:OF_BIN_DIR "gperf.exe") -Force
-            }
-          } else {
-            Copy-Item $GperfCmd.Source (Join-Path $env:OF_BIN_DIR "gperf.exe") -Force
+          # Always resolve the real gperf.exe binary under chocolatey\lib (never the ShimGen wrapper in chocolatey\bin)
+          $GperfFound = Get-ChildItem -Path "C:\ProgramData\chocolatey\lib", "C:\Program Files (x86)\GnuWin32" -Recurse -Filter "gperf.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $GperfFound) {
+            throw "Real gperf.exe binary not found under C:\ProgramData\chocolatey\lib"
           }
+          Write-Host "[+] Resolved real gperf.exe: $($GperfFound.FullName)"
+          Copy-Item $GperfFound.FullName (Join-Path $env:OF_BIN_DIR "gperf.exe") -Force
           & (Join-Path $env:OF_BIN_DIR "gperf.exe") --version
+          if ($LASTEXITCODE -ne 0) { throw "gperf.exe --version failed" }
 
       - name: Download Engine Source Tarball
         run: |
