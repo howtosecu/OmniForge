@@ -1399,7 +1399,7 @@ jobs:
           if (-not (Test-Path $DbgHelp)) {
             Write-Host "[!] Windows SDK Debugging Tools (Debuggers\x64\dbghelp.dll) missing; installing WindowsDesktopDebuggers..."
             $SdkSetup = Join-Path $env:OF_ROOT "winsdksetup.exe"
-            curl.exe -fSL "https://go.microsoft.com/fwlink/?linkid=2272610" -o $SdkSetup
+            curl.exe -fSL --retry 5 --retry-all-errors --retry-delay 5 "https://go.microsoft.com/fwlink/?linkid=2272610" -o $SdkSetup
             if ($LASTEXITCODE -ne 0) {
               throw "Failed to download winsdksetup.exe"
             }
@@ -1415,7 +1415,7 @@ jobs:
           Write-Host "[+] Installing Ninja for Windows..."
           $NinjaZip = Join-Path $env:OF_ROOT "ninja-win.zip"
           $NinjaTmp = Join-Path $env:OF_ROOT "ninja-tmp"
-          curl.exe -fSL "https://github.com/ninja-build/ninja/releases/latest/download/ninja-win.zip" -o $NinjaZip
+          curl.exe -fSL --retry 5 --retry-all-errors --retry-delay 5 "https://github.com/ninja-build/ninja/releases/latest/download/ninja-win.zip" -o $NinjaZip
           if ($LASTEXITCODE -ne 0) { throw "Failed to download Ninja" }
           Expand-Archive -Path $NinjaZip -DestinationPath $NinjaTmp -Force
           $NinjaExe = Get-ChildItem -Path $NinjaTmp -Recurse -Filter "ninja.exe" | Select-Object -First 1
@@ -1426,7 +1426,7 @@ jobs:
           Write-Host "[+] Installing Google CIPD GN binary (windows-amd64, ddc6c4ae)..."
           $GnZip = Join-Path $env:OF_ROOT "gn-win.zip"
           $GnTmp = Join-Path $env:OF_ROOT "gn-tmp"
-          curl.exe -fSL "https://chrome-infra-packages.appspot.com/dl/gn/gn/windows-amd64/+/git_revision:ddc6c4ae595393d43b38e62f2e2baa7661af716f" -o $GnZip
+          curl.exe -fSL --retry 5 --retry-all-errors --retry-delay 5 "https://chrome-infra-packages.appspot.com/dl/gn/gn/windows-amd64/+/git_revision:ddc6c4ae595393d43b38e62f2e2baa7661af716f" -o $GnZip
           if ($LASTEXITCODE -ne 0) { throw "Failed to download CIPD GN" }
           Expand-Archive -Path $GnZip -DestinationPath $GnTmp -Force
           $GnExe = Get-ChildItem -Path $GnTmp -Recurse -Filter "gn.exe" | Select-Object -First 1
@@ -1437,12 +1437,20 @@ jobs:
           Write-Host "[+] Installing ccache v4.14.4 for Windows clang-cl..."
           $CcacheZip = Join-Path $env:OF_ROOT "ccache-win.zip"
           $CcacheTmp = Join-Path $env:OF_ROOT "ccache-tmp"
-          curl.exe -fSL "https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-windows-x86_64.zip" -o $CcacheZip
-          if ($LASTEXITCODE -ne 0) { throw "Failed to download ccache" }
-          Expand-Archive -Path $CcacheZip -DestinationPath $CcacheTmp -Force
-          $CcacheExe = Get-ChildItem -Path $CcacheTmp -Recurse -Filter "ccache.exe" | Select-Object -First 1
-          Copy-Item $CcacheExe.FullName (Join-Path $env:OF_BIN_DIR "ccache.exe") -Force
-          Remove-Item $CcacheZip, $CcacheTmp -Recurse -Force
+          curl.exe -fSL --retry 5 --retry-all-errors --retry-delay 5 "https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-windows-x86_64.zip" -o $CcacheZip
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "[!] curl ccache failed (exit $LASTEXITCODE); falling back to Chocolatey ccache..."
+            choco install ccache -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Failed to download/install ccache" }
+            $CcacheExe = Get-ChildItem -Path "C:\ProgramData\chocolatey\lib" -Recurse -Filter "ccache.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $CcacheExe) { throw "Real ccache.exe not found after Chocolatey install" }
+            Copy-Item $CcacheExe.FullName (Join-Path $env:OF_BIN_DIR "ccache.exe") -Force
+          } else {
+            Expand-Archive -Path $CcacheZip -DestinationPath $CcacheTmp -Force
+            $CcacheExe = Get-ChildItem -Path $CcacheTmp -Recurse -Filter "ccache.exe" | Select-Object -First 1
+            Copy-Item $CcacheExe.FullName (Join-Path $env:OF_BIN_DIR "ccache.exe") -Force
+            Remove-Item $CcacheZip, $CcacheTmp -Recurse -Force
+          }
           & (Join-Path $env:OF_BIN_DIR "ccache.exe") --version
 
           Write-Host "[+] Installing gperf and winflexbison3 via Chocolatey..."
