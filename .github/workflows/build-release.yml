@@ -1293,9 +1293,6 @@ jobs:
           "CDS_CLANG_BUCKET_URL=https://commondatastorage.googleapis.com/chromium-browser-clang" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
           $OfBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          if (Test-Path "C:\Program Files\Git\usr\bin") {
-            "C:\Program Files\Git\usr\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          }
           Write-Host "[✔] Short build root configured at: $OfRoot"
 
       - name: Checkout OmniForge Repository
@@ -1453,7 +1450,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Failed to download $Url" }
 
           Write-Host "[+] Extracting tarball into $env:OF_SRC_DIR..."
-          tar.exe -xf $Tarball --strip-components=1 -C $env:OF_SRC_DIR
+          & "$env:SystemRoot\System32\tar.exe" -xf $Tarball --strip-components=1 -C $env:OF_SRC_DIR
           if ($LASTEXITCODE -ne 0) { throw "Failed to extract $Tarball" }
           Remove-Item -Path $Tarball -Force
 
@@ -1486,6 +1483,9 @@ jobs:
 
       - name: Apply Core Runtime Patches (${{ matrix.edition }})
         run: |
+          if (Test-Path "C:\Program Files\Git\usr\bin") {
+            $env:PATH = "$env:PATH;C:\Program Files\Git\usr\bin"
+          }
           Set-Location $env:OF_SRC_DIR
           $env:OF_EDITION = "${{ matrix.edition }}"
           @'
