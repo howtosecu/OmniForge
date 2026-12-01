@@ -8,6 +8,8 @@ import json
 import sys
 import re
 import os
+import tempfile
+from pathlib import Path
 
 HTML_PROBE = """<!DOCTYPE html><html><body><script>
 document.write(JSON.stringify({
@@ -25,22 +27,30 @@ def main():
         print(f"[-] Error: Target binary '{binary}' does not exist.")
         sys.exit(1)
 
-    probe_file = "/tmp/stealth_ci_probe.html"
-    with open(probe_file, "w") as f:
-        f.write(HTML_PROBE)
+    probe_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".html", delete=False, encoding="utf-8"
+        ) as f:
+            f.write(HTML_PROBE)
+            probe_path = Path(f.name)
 
-    cmd = [
-        binary,
-        "--no-sandbox",
-        "--headless=new",
-        "--disable-gpu",
-        "--fingerprint-platform=win",
-        "--fingerprint-hardware-concurrency=16",
-        "--dump-dom",
-        f"file://{probe_file}"
-    ]
+        probe_uri = probe_path.resolve().as_uri()
+        cmd = [
+            binary,
+            "--no-sandbox",
+            "--headless=new",
+            "--disable-gpu",
+            "--fingerprint-platform=win",
+            "--fingerprint-hardware-concurrency=16",
+            "--dump-dom",
+            probe_uri,
+        ]
 
-    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    finally:
+        if probe_path is not None:
+            probe_path.unlink(missing_ok=True)
     match = re.search(r'(\{.*\})', res.stdout)
     if not match:
         print("[-] Failed to find probe JSON in DOM output!")

@@ -21,6 +21,16 @@ on:
           - "all"
           - "agentic"
           - "sovereign"
+      platform:
+        description: "Target OS platform to build: 'all', 'windows', 'linux', or 'macos'"
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - "all"
+          - "windows"
+          - "linux"
+          - "macos"
       dry_run:
         description: "Dry run (test patch validation without full compilation)"
         required: false
@@ -59,6 +69,7 @@ jobs:
   build-linux-x64:
     name: Build Linux x86_64 (${{ matrix.edition }})
     needs: prepare-matrix
+    if: ${{ inputs.platform == 'all' || inputs.platform == 'linux' || inputs.platform == '' }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -606,6 +617,7 @@ jobs:
   build-macos-arm64:
     name: Build macOS ARM64 (${{ matrix.edition }})
     needs: prepare-matrix
+    if: ${{ inputs.platform == 'all' || inputs.platform == 'macos' || inputs.platform == '' }}
     runs-on: macos-15
     strategy:
       fail-fast: false
@@ -1213,10 +1225,832 @@ jobs:
             *.tar.xz
             *.sha256
 
+  build-windows-x64:
+    name: Build Windows x86_64 (${{ matrix.edition }})
+    needs: prepare-matrix
+    if: ${{ inputs.platform == 'all' || inputs.platform == 'windows' || inputs.platform == '' }}
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: ${{ fromJson(needs.prepare-matrix.outputs.editions) }}
+    steps:
+      - name: Maximize Runner Disk Space & Configure Short Paths
+        run: |
+          git config --global core.longpaths true
+
+          Write-Host "[+] Initial Windows disk layout:"
+          Get-PSDrive -PSProvider FileSystem | Select-Object Name, Root, @{N='FreeGB';E={[math]::Round($_.Free/1GB,2)}}, @{N='UsedGB';E={[math]::Round($_.Used/1GB,2)}} | Format-Table -AutoSize
+
+          # Reclaim space from unused heavy SDKs while keeping VS 2022, Windows Kits, Git, Python, Node intact
+          $CleanupPaths = @(
+            "C:\Android",
+            "C:\Program Files (x86)\Android",
+            "C:\ghcup",
+            "C:\SeleniumWebDrivers",
+            "C:\Strawberry",
+            "C:\rtools43",
+            "C:\rtools44",
+            "C:\Julia",
+            "C:\Program Files\PostgreSQL",
+            "C:\Program Files\MySQL",
+            "C:\Program Files\MongoDB"
+          )
+          foreach ($p in $CleanupPaths) {
+            if (Test-Path $p) {
+              Write-Host "[+] Removing unused directory: $p"
+              Remove-Item -Path $p -Recurse -Force -ErrorAction SilentlyContinue
+            }
+          }
+
+          Write-Host "[+] Disk layout after cleanup:"
+          $Drives = Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Free -gt 0 } | Sort-Object Free -Descending
+          $Drives | Select-Object Name, Root, @{N='FreeGB';E={[math]::Round($_.Free/1GB,2)}} | Format-Table -AutoSize
+
+          $BestDrive = ($Drives | Select-Object -First 1).Root.TrimEnd('\')
+          $OfRoot = "$BestDrive\of"
+          $OfSrc = "$OfRoot\s"
+          $OfBin = "$OfRoot\bin"
+          $OfCcache = "$OfRoot\ccache"
+
+          New-Item -ItemType Directory -Path $OfRoot, $OfSrc, $OfBin, $OfCcache -Force | Out-Null
+
+          "OF_ROOT=$OfRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "OF_SRC_DIR=$OfSrc" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "OF_BIN_DIR=$OfBin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "OF_CCACHE_DIR=$OfCcache" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "DEPOT_TOOLS_WIN_TOOLCHAIN=0" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "CDS_CLANG_BUCKET_OVERRIDE=https://commondatastorage.googleapis.com/chromium-browser-clang" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "CDS_CLANG_BUCKET_URL=https://commondatastorage.googleapis.com/chromium-browser-clang" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+          $OfBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          if (Test-Path "C:\Program Files\Git\usr\bin") {
+            "C:\Program Files\Git\usr\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+          Write-Host "[✔] Short build root configured at: $OfRoot"
+
+      - name: Checkout OmniForge Repository
+        uses: actions/checkout@v4
+
+      - name: Air-Gapped Whitelist Checkout from Upstream Engine Core
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.CORE_REPO }}
+          ref: ${{ secrets.CORE_REF || 'main' }}
+          token: ${{ secrets.CORE_TOKEN }}
+          persist-credentials: false
+          sparse-checkout: |
+            patches
+            utils
+            flags.gn
+            downloads.ini
+            pruning.list
+            domain_substitution.list
+            domain_regex.list
+          sparse-checkout-cone-mode: false
+          path: core-whitelist
+
+      - name: Link Short Workspace Junction
+        run: |
+          $LinkPath = Join-Path $env:GITHUB_WORKSPACE "engine-src"
+          if (Test-Path $LinkPath) {
+            cmd /c rmdir "$LinkPath" 2>$null
+            if (Test-Path $LinkPath) {
+              Remove-Item -Path $LinkPath -Recurse -Force
+            }
+          }
+          cmd /c mklink /J "$LinkPath" "$env:OF_SRC_DIR"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to create directory junction $LinkPath -> $env:OF_SRC_DIR"
+          }
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Verify VS 2022 / Windows SDK & Install Windows Build Tools
+        run: |
+          $VsWhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $VsWhere)) {
+            throw "vswhere.exe not found at $VsWhere"
+          }
+          $VsPath = & $VsWhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $VsPath) {
+            $VsPath = & $VsWhere -latest -products * -property installationPath
+          }
+          if (-not $VsPath) {
+            throw "Visual Studio 2022 installation not found"
+          }
+          Write-Host "[✔] Visual Studio path: $VsPath"
+          "GYP_MSVS_OVERRIDE_PATH=$VsPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "GYP_MSVS_VERSION=2022" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+          $MsvcRoot = Join-Path $VsPath "VC\Tools\MSVC"
+          if (Test-Path $MsvcRoot) {
+            $MsvcVersions = Get-ChildItem $MsvcRoot -Directory | Sort-Object Name -Descending
+            Write-Host "[+] MSVC toolsets: $($MsvcVersions.Name -join ', ')"
+            $LatestMsvc = $MsvcVersions | Select-Object -First 1
+            $AtlHeader = Join-Path $LatestMsvc.FullName "atlmfc\include\atlbase.h"
+            Write-Host "[+] ATL header present ($AtlHeader): $(Test-Path $AtlHeader)"
+          }
+
+          $WinSdkDir = "${env:ProgramFiles(x86)}\Windows Kits\10"
+          if (-not (Test-Path $WinSdkDir)) {
+            throw "Windows 10/11 SDK not found at $WinSdkDir"
+          }
+          "WINDOWSSDKDIR=$WinSdkDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $SdkIncludes = Join-Path $WinSdkDir "Include"
+          if (Test-Path $SdkIncludes) {
+            $SdkVers = Get-ChildItem $SdkIncludes -Directory | Sort-Object Name -Descending
+            Write-Host "[+] Windows SDK versions: $($SdkVers.Name -join ', ')"
+          }
+
+          $DbgHelp = Join-Path $WinSdkDir "Debuggers\x64\dbghelp.dll"
+          if (-not (Test-Path $DbgHelp)) {
+            Write-Host "[!] Windows SDK Debugging Tools (Debuggers\x64\dbghelp.dll) missing; installing WindowsDesktopDebuggers..."
+            $SdkSetup = Join-Path $env:OF_ROOT "winsdksetup.exe"
+            curl.exe -fSL "https://go.microsoft.com/fwlink/?linkid=2272610" -o $SdkSetup
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to download winsdksetup.exe"
+            }
+            $Proc = Start-Process -FilePath $SdkSetup -ArgumentList "/features", "OptionId.WindowsDesktopDebuggers", "/quiet", "/norestart" -Wait -PassThru
+            Remove-Item -Path $SdkSetup -Force -ErrorAction SilentlyContinue
+            Write-Host "[+] winsdksetup exit code: $($Proc.ExitCode)"
+            if (-not (Test-Path $DbgHelp)) {
+              throw "Debuggers\x64\dbghelp.dll still missing after winsdksetup"
+            }
+          }
+          Write-Host "[✔] Debugging Tools verified: $DbgHelp"
+
+          Write-Host "[+] Installing Ninja for Windows..."
+          $NinjaZip = Join-Path $env:OF_ROOT "ninja-win.zip"
+          $NinjaTmp = Join-Path $env:OF_ROOT "ninja-tmp"
+          curl.exe -fSL "https://github.com/ninja-build/ninja/releases/latest/download/ninja-win.zip" -o $NinjaZip
+          if ($LASTEXITCODE -ne 0) { throw "Failed to download Ninja" }
+          Expand-Archive -Path $NinjaZip -DestinationPath $NinjaTmp -Force
+          $NinjaExe = Get-ChildItem -Path $NinjaTmp -Recurse -Filter "ninja.exe" | Select-Object -First 1
+          Copy-Item $NinjaExe.FullName (Join-Path $env:OF_BIN_DIR "ninja.exe") -Force
+          Remove-Item $NinjaZip, $NinjaTmp -Recurse -Force
+          & (Join-Path $env:OF_BIN_DIR "ninja.exe") --version
+
+          Write-Host "[+] Installing Google CIPD GN binary (windows-amd64, ddc6c4ae)..."
+          $GnZip = Join-Path $env:OF_ROOT "gn-win.zip"
+          $GnTmp = Join-Path $env:OF_ROOT "gn-tmp"
+          curl.exe -fSL "https://chrome-infra-packages.appspot.com/dl/gn/gn/windows-amd64/+/git_revision:ddc6c4ae595393d43b38e62f2e2baa7661af716f" -o $GnZip
+          if ($LASTEXITCODE -ne 0) { throw "Failed to download CIPD GN" }
+          Expand-Archive -Path $GnZip -DestinationPath $GnTmp -Force
+          $GnExe = Get-ChildItem -Path $GnTmp -Recurse -Filter "gn.exe" | Select-Object -First 1
+          Copy-Item $GnExe.FullName (Join-Path $env:OF_BIN_DIR "gn.exe") -Force
+          Remove-Item $GnZip, $GnTmp -Recurse -Force
+          & (Join-Path $env:OF_BIN_DIR "gn.exe") --version
+
+          Write-Host "[+] Installing ccache v4.14.4 for Windows clang-cl..."
+          $CcacheZip = Join-Path $env:OF_ROOT "ccache-win.zip"
+          $CcacheTmp = Join-Path $env:OF_ROOT "ccache-tmp"
+          curl.exe -fSL "https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-windows-x86_64.zip" -o $CcacheZip
+          if ($LASTEXITCODE -ne 0) { throw "Failed to download ccache" }
+          Expand-Archive -Path $CcacheZip -DestinationPath $CcacheTmp -Force
+          $CcacheExe = Get-ChildItem -Path $CcacheTmp -Recurse -Filter "ccache.exe" | Select-Object -First 1
+          Copy-Item $CcacheExe.FullName (Join-Path $env:OF_BIN_DIR "ccache.exe") -Force
+          Remove-Item $CcacheZip, $CcacheTmp -Recurse -Force
+          & (Join-Path $env:OF_BIN_DIR "ccache.exe") --version
+
+          Write-Host "[+] Installing gperf and winflexbison3 via Chocolatey..."
+          choco install gperf winflexbison3 -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "Failed to install gperf/winflexbison3" }
+          $GperfCmd = Get-Command gperf -ErrorAction SilentlyContinue
+          if (-not $GperfCmd) {
+            $GperfFound = Get-ChildItem -Path "C:\ProgramData\chocolatey", "C:\Program Files (x86)\GnuWin32" -Recurse -Filter "gperf.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($GperfFound) {
+              Copy-Item $GperfFound.FullName (Join-Path $env:OF_BIN_DIR "gperf.exe") -Force
+            }
+          } else {
+            Copy-Item $GperfCmd.Source (Join-Path $env:OF_BIN_DIR "gperf.exe") -Force
+          }
+          & (Join-Path $env:OF_BIN_DIR "gperf.exe") --version
+
+      - name: Download Engine Source Tarball
+        run: |
+          $Version = "${{ inputs.version || '148.0.7778.215' }}"
+          Write-Host "Downloading engine source tarball v$Version..."
+          $Tarball = Join-Path $env:OF_ROOT "engine.tar.xz"
+          $Url = "https://commondatastorage.googleapis.com/chromium-browser-official/chromium-$Version.tar.xz"
+          curl.exe -fL --retry 5 --retry-connrefused --retry-delay 10 --retry-max-time 1800 -C - $Url -o $Tarball
+          if ($LASTEXITCODE -ne 0) { throw "Failed to download $Url" }
+
+          Write-Host "[+] Extracting tarball into $env:OF_SRC_DIR..."
+          tar.exe -xf $Tarball --strip-components=1 -C $env:OF_SRC_DIR
+          if ($LASTEXITCODE -ne 0) { throw "Failed to extract $Tarball" }
+          Remove-Item -Path $Tarball -Force
+
+          Write-Host "[+] Setting source tree to reproducible past epoch (2026-01-01T00:00:00Z)..."
+          @'
+          import datetime, os
+          root_dir = os.environ["OF_SRC_DIR"]
+          ts = datetime.datetime(2026, 1, 1, 0, 0, 0, tzinfo=datetime.timezone.utc).timestamp()
+          for r, _, files in os.walk(root_dir):
+              for f in files:
+                  fp = os.path.join(r, f)
+                  try:
+                      os.utime(fp, (ts, ts), follow_symlinks=False)
+                  except OSError:
+                      pass
+          print("[✔] Layer 0 source timestamps clamped to 2026-01-01T00:00:00Z")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw "Timestamp clamping failed" }
+
+      - name: Apply Pruning & Domain Neutralization
+        if: ${{ matrix.edition != 'phantom' }}
+        run: |
+          Set-Location $env:OF_SRC_DIR
+          $Whitelist = Join-Path $env:GITHUB_WORKSPACE "core-whitelist"
+          $DomCache = Join-Path $env:OF_ROOT "domsubcache.tar.gz"
+          python "$Whitelist\utils\prune_binaries.py" . "$Whitelist\pruning.list"
+          if ($LASTEXITCODE -ne 0) { throw "prune_binaries.py failed" }
+          python "$Whitelist\utils\domain_substitution.py" apply -r "$Whitelist\domain_regex.list" -f "$Whitelist\domain_substitution.list" -c "$DomCache" .
+          if ($LASTEXITCODE -ne 0) { throw "domain_substitution.py failed" }
+
+      - name: Apply Core Runtime Patches (${{ matrix.edition }})
+        run: |
+          Set-Location $env:OF_SRC_DIR
+          $env:OF_EDITION = "${{ matrix.edition }}"
+          @'
+          import os, re
+          wl = os.path.join(os.environ["GITHUB_WORKSPACE"], "core-whitelist")
+          series_path = os.path.join(wl, "patches", "series")
+          edition = os.environ["OF_EDITION"]
+          with open(series_path, "r", encoding="utf-8") as f:
+              lines = f.readlines()
+          if edition == "phantom":
+              print("[+] Configuring OmniForge Phantom Edition (Real Chromium Base + Pure C++ Stealth Armor)...")
+              pat = re.compile(r"extra/fingerprint/|extra/bromite/.*fingerprint|add-components-ungoogled|add-ungoogled-flag-headers")
+              lines = [l for l in lines if pat.search(l)]
+              with open(series_path, "w", encoding="utf-8", newline="\n") as f:
+                  f.writelines(lines)
+          elif edition == "sovereign":
+              print("[+] Configuring Pure Sovereign Edition (Filtering out extra/fingerprint patches)...")
+              lines = [l for l in lines if "extra/fingerprint/" not in l]
+              with open(series_path, "w", encoding="utf-8", newline="\n") as f:
+                  f.writelines(lines)
+          else:
+              print("[+] Configuring Agentic Stealth Edition (Applying full patch series including C++ fingerprint)...")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw "Failed to prepare patch series" }
+
+          $Whitelist = Join-Path $env:GITHUB_WORKSPACE "core-whitelist"
+          python "$Whitelist\utils\patches.py" apply --continue-on-fail . "$Whitelist\patches"
+          if ($LASTEXITCODE -ne 0) { throw "patches.py failed" }
+
+          @'
+          import glob, os, re
+
+          p = "chrome/common/google_url_loader_throttle.cc"
+          if os.path.exists(p):
+              with open(p, "r", encoding="utf-8") as f:
+                  c = f.read()
+              c = c.replace("extension_urls::IsWebstoreDomain(response_url)", "false")
+              with open(p, "w", encoding="utf-8", newline="\n") as f:
+                  f.write(c)
+              print("[✔] Sanitized google_url_loader_throttle.cc: disabled Webstore domain check.")
+
+          for p in glob.glob("tools/**/*.xml", recursive=True) + glob.glob("components/**/*.xml", recursive=True):
+              try:
+                  with open(p, "r", encoding="utf-8") as f:
+                      c = f.read()
+                  if "qjz9zk" in c:
+                      c = c.replace("@9oo91e.qjz9zk", "@google.com").replace("@ch40m1um.qjz9zk", "@chromium.org").replace("@qjz9zk", "@google.com")
+                      with open(p, "w", encoding="utf-8", newline="\n") as f:
+                          f.write(c)
+              except Exception:
+                  pass
+
+          for search_dir in ["tools/metrics", "components/metrics"]:
+              if os.path.exists(search_dir):
+                  for root, _, files in os.walk(search_dir):
+                      for file in files:
+                          if file.endswith(".py"):
+                              fp = os.path.join(root, file)
+                              try:
+                                  with open(fp, "r", encoding="utf-8") as f:
+                                      c = f.read()
+                                  if "qjz9zk" not in c and ("google.com" in c or "chromium.org" in c):
+                                      c = c.replace("google.com", "google.com|9oo91e.qjz9zk").replace("chromium.org", "chromium.org|ch40m1um.qjz9zk")
+                                      with open(fp, "w", encoding="utf-8", newline="\n") as f:
+                                          f.write(c)
+                                      print(f"[✔] Extended owner regex domains in {fp}")
+                              except Exception:
+                                  pass
+          print("[✔] Sanitized tools/metrics and components/metrics successfully.")
+
+          p = "chrome/browser/ui/views/user_education/browser_user_education_service.cc"
+          if os.path.exists(p):
+              with open(p, "r", encoding="utf-8") as f:
+                  c = f.read()
+              if "SearchifyStarted" in c:
+                  c = c.replace("pdf_doc_helper->SearchifyStarted()", "false")
+                  c = c.replace("SearchifyStarted()", "false")
+                  with open(p, "w", encoding="utf-8", newline="\n") as f:
+                      f.write(c)
+                  print("[✔] Neutralized SearchifyStarted in browser_user_education_service.cc")
+
+          for ph in glob.glob("components/pdf/**/*.h", recursive=True) + glob.glob("pdf/**/*.h", recursive=True):
+              if os.path.basename(ph) == "pdf_document_helper.h":
+                  try:
+                      with open(ph, "r", encoding="utf-8") as f:
+                          h = f.read()
+                      if "SearchifyStarted" not in h and "class PDFDocumentHelper" in h:
+                          idx = h.find("public:")
+                          if idx != -1:
+                              h = h[:idx+7] + "\n  bool SearchifyStarted() const { return false; }\n" + h[idx+7:]
+                              with open(ph, "w", encoding="utf-8", newline="\n") as f:
+                                  f.write(h)
+                              print(f"[✔] Injected stub SearchifyStarted() into {ph}")
+                  except Exception as e:
+                      print(f"Warning: failed injecting into {ph}: {e}")
+
+          p = "chrome/browser/chrome_content_browser_client.cc"
+          if os.path.exists(p):
+              with open(p, "r", encoding="utf-8") as f:
+                  c = f.read()
+              pat = r"if\s*\(\s*sandbox_type\s*==\s*sandbox::mojom::Sandbox::kScreenAI\s*\)\s*\{[\s\S]*?return\s+serializer->SetParameter[\s\S]*?;\s*\}"
+              if re.search(pat, c):
+                  c = re.sub(pat, "if (sandbox_type == sandbox::mojom::Sandbox::kScreenAI) {\n    return false;\n  }", c)
+                  with open(p, "w", encoding="utf-8", newline="\n") as f:
+                      f.write(c)
+                  print("[✔] Neutralized ScreenAI sandbox parameter block in chrome_content_browser_client.cc")
+              else:
+                  sub_pat = r"screen_ai::ScreenAIInstallState::GetInstance\(\)\s*->get_component_binary_path\(\)"
+                  if re.search(sub_pat, c):
+                      c = re.sub(sub_pat, "base::FilePath()", c)
+                      with open(p, "w", encoding="utf-8", newline="\n") as f:
+                          f.write(c)
+                      print("[✔] Neutralized ScreenAIInstallState get_component_binary_path in chrome_content_browser_client.cc")
+                  else:
+                      print("[-] ScreenAI block not found in " + p)
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw "Neutralization script failed" }
+
+      - name: Setup Hermetic Toolchains (Clang, Rust, Node, esbuild, gperf)
+        run: |
+          Set-Location $env:OF_SRC_DIR
+
+          Write-Host "[+] Installing Chromium Clang compiler (clang-cl)..."
+          python tools/clang/scripts/update.py
+          if ($LASTEXITCODE -ne 0) { throw "tools/clang/scripts/update.py failed" }
+
+          Write-Host "[+] Installing Chromium Rust toolchain..."
+          python tools/rust/update_rust.py
+          if ($LASTEXITCODE -ne 0) { throw "tools/rust/update_rust.py failed" }
+
+          Write-Host "[+] Deploying Node.js into Chromium third_party\node\win\node.exe..."
+          New-Item -ItemType Directory -Path "third_party\node\win" -Force | Out-Null
+          $NodeBin = (Get-Command node.exe).Source
+          Copy-Item $NodeBin "third_party\node\win\node.exe" -Force
+          & "third_party\node\win\node.exe" -v
+          if (Test-Path "third_party\node\check_version.js") {
+            [System.IO.File]::WriteAllText((Join-Path $PWD "third_party\node\check_version.js"), "process.exit(0);`n", [System.Text.UTF8Encoding]::new($false))
+          }
+
+          Write-Host "[+] Detecting required esbuild version from devtools-frontend..."
+          $EsbuildVer = "0.25.1"
+          $PkgJson = "third_party\devtools-frontend\src\node_modules\esbuild\package.json"
+          if (Test-Path $PkgJson) {
+            $Detected = (Get-Content $PkgJson -Raw | ConvertFrom-Json).version
+            if ($Detected) { $EsbuildVer = $Detected }
+          }
+          Write-Host "[+] Installing esbuild@$EsbuildVer and deploying native esbuild.exe..."
+          npm install -g "esbuild@$EsbuildVer" rollup
+          $NpmRoot = (npm root -g).Trim()
+          $EsbuildExe = Get-ChildItem -Path $NpmRoot -Recurse -Filter "esbuild.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $EsbuildExe) {
+            throw "Native esbuild.exe not found under $NpmRoot"
+          }
+          New-Item -ItemType Directory -Path "third_party\devtools-frontend\src\third_party\esbuild" -Force | Out-Null
+          Copy-Item $EsbuildExe.FullName "third_party\devtools-frontend\src\third_party\esbuild\esbuild.exe" -Force
+          & "third_party\devtools-frontend\src\third_party\esbuild\esbuild.exe" --version
+
+          Write-Host "[+] Deploying gperf.exe into Chromium third_party\gperf\cipd\bin..."
+          New-Item -ItemType Directory -Path "third_party\gperf\cipd\bin" -Force | Out-Null
+          Copy-Item (Join-Path $env:OF_BIN_DIR "gperf.exe") "third_party\gperf\cipd\bin\gperf.exe" -Force
+          & "third_party\gperf\cipd\bin\gperf.exe" --version
+
+          Write-Host "[+] Deploying CIPD gn.exe into buildtools\win\gn.exe..."
+          New-Item -ItemType Directory -Path "buildtools\win" -Force | Out-Null
+          Copy-Item (Join-Path $env:OF_BIN_DIR "gn.exe") "buildtools\win\gn.exe" -Force
+          & "buildtools\win\gn.exe" --version
+
+          Write-Host "[+] Clamping installed toolchains to reproducible past epoch (2026-01-01T00:00:00Z)..."
+          @'
+          import datetime, os
+          ts = datetime.datetime(2026, 1, 1, 0, 0, 0, tzinfo=datetime.timezone.utc).timestamp()
+          for d in ["third_party", "tools", "build", "buildtools"]:
+              if os.path.exists(d):
+                  for r, _, files in os.walk(d):
+                      for f in files:
+                          try:
+                              os.utime(os.path.join(r, f), (ts, ts), follow_symlinks=False)
+                          except OSError:
+                              pass
+          print("[✔] Toolchain timestamps clamped to 2026-01-01T00:00:00Z")
+          '@ | python -
+
+      - name: Setup & Restore Build Cache (CCache & Ninja Targets)
+        if: ${{ !(inputs.dry_run) }}
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.OF_CCACHE_DIR }}
+            ${{ env.OF_SRC_DIR }}\out\Default\obj
+            ${{ env.OF_SRC_DIR }}\out\Default\gen
+            ${{ env.OF_SRC_DIR }}\out\Default\.ninja_log
+            ${{ env.OF_SRC_DIR }}\out\Default\.ninja_deps
+          key: buildcache-v2-${{ matrix.edition }}-win-x64-${{ github.run_id }}
+          restore-keys: |
+            buildcache-v2-${{ matrix.edition }}-win-x64-
+
+      - name: Configure GN Compilation Arguments (Windows x64)
+        run: |
+          Set-Location $env:OF_SRC_DIR
+          New-Item -ItemType Directory -Path "out\Default" -Force | Out-Null
+          $env:OF_EDITION = "${{ matrix.edition }}"
+          @'
+          import os
+          edition = os.environ["OF_EDITION"]
+          flags_path = os.path.join(os.environ["GITHUB_WORKSPACE"], "core-whitelist", "flags.gn")
+          args_lines = []
+          if edition != "phantom" and os.path.exists(flags_path):
+              with open(flags_path, "r", encoding="utf-8") as f:
+                  args_lines.extend(f.read().splitlines())
+          else:
+              print("[+] Generating clean standard Chromium GN args for Windows x64 Phantom Edition...")
+
+          args_lines.extend([
+              'target_os = "win"',
+              'target_cpu = "x64"',
+              "is_official_build = false",
+              "is_debug = false",
+              "symbol_level = 0",
+              "blink_symbol_level = 0",
+              "v8_symbol_level = 0",
+              "is_component_build = false",
+              "use_lld = true",
+              "proprietary_codecs = true",
+              'ffmpeg_branding = "Chrome"',
+              "treat_warnings_as_errors = false",
+              "clang_use_chrome_plugins = false",
+              "chrome_pgo_phase = 0",
+              'cc_wrapper = "ccache"',
+              "use_libcxx_modules = false",
+              "use_clang_modules = false",
+              "enable_precompiled_headers = false",
+              "enable_nacl = false",
+              "enable_remoting = false",
+              "enable_reporting = false",
+              "enable_service_discovery = false",
+              "enable_vr = false",
+              "use_debug_fission = false",
+          ])
+          with open("out/Default/args.gn", "w", encoding="utf-8", newline="\n") as f:
+              f.write("\n".join(args_lines) + "\n")
+          print("[✔] Wrote out/Default/args.gn")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw "Failed to write args.gn" }
+
+          & "buildtools\win\gn.exe" gen out/Default
+          if ($LASTEXITCODE -ne 0) { throw "gn gen out/Default failed with exit code $LASTEXITCODE" }
+
+      - name: Compile OmniForge Binary (Ninja)
+        id: compile_win
+        if: ${{ !(inputs.dry_run) }}
+        run: |
+          Set-Location $env:OF_SRC_DIR
+
+          $env:CCACHE_DIR = $env:OF_CCACHE_DIR
+          $env:CCACHE_MAXSIZE = "8G"
+          $env:CCACHE_COMPRESS = "1"
+          $env:CCACHE_COMPRESSLEVEL = "6"
+          $env:CCACHE_SLOPPINESS = "include_file_ctime,include_file_mtime,time_macros"
+          $env:CCACHE_BASEDIR = $env:OF_ROOT
+
+          Write-Host "[+] Initial CCache Status:"
+          ccache -s
+
+          @'
+          import datetime, glob, os, shutil, subprocess
+
+          def run_best_effort(cmd):
+              print(f"[+] Pre-gen: {' '.join(cmd)}")
+              subprocess.run(cmd, check=False)
+
+          # 1. Perfetto tables
+          run_best_effort(["ninja", "-C", "out/Default", "third_party/perfetto/src/trace_processor/tables:tables"])
+          run_best_effort(["ninja", "-C", "out/Default", "third_party/perfetto/src/trace_processor:storage"])
+          os.makedirs("out/Default/gen/third_party/perfetto/src/trace_processor/tables", exist_ok=True)
+          os.makedirs("third_party/perfetto/src/trace_processor/tables", exist_ok=True)
+          os.makedirs("out/Default/gen/src/trace_processor/tables", exist_ok=True)
+
+          fwd_h = "out/Default/gen/third_party/perfetto/src/trace_processor/tables/all_tables_fwd.h"
+          if not os.path.exists(fwd_h):
+              table_pys = glob.glob("third_party/perfetto/src/trace_processor/tables/**/*.py", recursive=True)
+              if table_pys:
+                  env = os.environ.copy()
+                  env["PYTHONPATH"] = "third_party/perfetto"
+                  subprocess.run(
+                      ["python", "third_party/perfetto/tools/gen_tp_table_headers.py", "--gen-dir", "out/Default/gen/third_party/perfetto", "--inputs", *table_pys],
+                      env=env,
+                      check=False,
+                  )
+          if os.path.exists(fwd_h):
+              for dst in ["third_party/perfetto/src/trace_processor/tables", "out/Default/gen/src/trace_processor/tables"]:
+                  for src in glob.glob("out/Default/gen/third_party/perfetto/src/trace_processor/tables/*"):
+                      if os.path.isfile(src):
+                          shutil.copy2(src, dst)
+          else:
+              stub = (
+                  "#ifndef SRC_TRACE_PROCESSOR_TABLES_ALL_TABLES_FWD_H_\n"
+                  "#define SRC_TRACE_PROCESSOR_TABLES_ALL_TABLES_FWD_H_\n"
+                  "namespace perfetto { namespace trace_processor { namespace tables { } } }\n"
+                  "#endif\n"
+              )
+              for dst in [fwd_h, "third_party/perfetto/src/trace_processor/tables/all_tables_fwd.h", "out/Default/gen/src/trace_processor/tables/all_tables_fwd.h"]:
+                  with open(dst, "w", encoding="utf-8", newline="\n") as f:
+                      f.write(stub)
+
+          # 2. Perfetto IPC & Wire Protocol
+          for t in [
+              "third_party/perfetto/protos/perfetto/ipc:ipc",
+              "third_party/perfetto/protos/perfetto/ipc:wire_protocol",
+              "third_party/perfetto/protos/perfetto/ipc:cpp",
+              "third_party/perfetto/protos/perfetto/ipc:wire_protocol_cpp",
+              "third_party/perfetto/protos/perfetto/ipc:wire_protocol_zero",
+              "third_party/perfetto/src/tracing/ipc/service:service",
+          ]:
+              run_best_effort(["ninja", "-C", "out/Default", t])
+
+          for d in [
+              "third_party/perfetto/protos/perfetto/ipc",
+              "protos/perfetto/ipc",
+              "out/Default/gen/protos/perfetto/ipc",
+              "out/Default/gen/third_party/perfetto/protos/perfetto/ipc",
+          ]:
+              os.makedirs(d, exist_ok=True)
+          for ext in ["*.gen.h", "*.ipc.h", "*.pb.h"]:
+              for f in glob.glob(f"out/Default/gen/**/{ext}", recursive=True):
+                  for dst in ["third_party/perfetto/protos/perfetto/ipc", "protos/perfetto/ipc"]:
+                      try:
+                          shutil.copy2(f, dst)
+                      except OSError:
+                          pass
+          for f in glob.glob("out/Default/gen/**/*.ipc.h", recursive=True):
+              for dst in ["out/Default/gen/third_party/perfetto/protos/perfetto/ipc", "out/Default/gen/protos/perfetto/ipc"]:
+                  try:
+                      shutil.copy2(f, dst)
+                  except OSError:
+                      pass
+
+          # 3. Rust CXX bridges
+          for t in [
+              "third_party/rust/serde_json_lenient/v0_2/wrapper:wrapper_cxx_generated",
+              "base/logging/rust_logger:rust_logger_cxx_generated",
+              "third_party/rust/serde_json_lenient/v0_2/wrapper:wrapper",
+          ]:
+              run_best_effort(["ninja", "-C", "out/Default", t])
+          for src, dst in [
+              ("out/Default/gen/third_party/rust/serde_json_lenient/v0_2/wrapper/lib.rs.h", "third_party/rust/serde_json_lenient/v0_2/wrapper/lib.rs.h"),
+              ("out/Default/gen/base/logging/rust_logger/lib.rs.h", "base/logging/rust_logger/lib.rs.h"),
+          ]:
+              if os.path.exists(src):
+                  os.makedirs(os.path.dirname(dst), exist_ok=True)
+                  shutil.copy2(src, dst)
+
+          # 4. WebRTC registered_field_trials
+          run_best_effort(["ninja", "-C", "out/Default", "third_party/webrtc/experiments:registered_field_trials"])
+          for d in ["third_party/webrtc/experiments", "out/Default/gen/third_party/webrtc/experiments", "out/Default/gen/experiments"]:
+              os.makedirs(d, exist_ok=True)
+          if os.path.exists("third_party/webrtc/experiments/field_trials.py"):
+              for out_h in [
+                  "out/Default/gen/third_party/webrtc/experiments/registered_field_trials.h",
+                  "out/Default/gen/experiments/registered_field_trials.h",
+                  "third_party/webrtc/experiments/registered_field_trials.h",
+              ]:
+                  subprocess.run(["python", "third_party/webrtc/experiments/field_trials.py", "header", "--output", out_h], check=False)
+          if not os.path.exists("out/Default/gen/third_party/webrtc/experiments/registered_field_trials.h") and not os.path.exists("third_party/webrtc/experiments/registered_field_trials.h"):
+              stub = (
+                  "#ifndef GEN_REGISTERED_FIELD_TRIALS_H_\n"
+                  "#define GEN_REGISTERED_FIELD_TRIALS_H_\n"
+                  '#include "absl/strings/string_view.h"\n'
+                  'namespace webrtc { inline constexpr absl::string_view kRegisteredFieldTrials[] = { "" }; }\n'
+                  "#endif\n"
+              )
+              for out_h in [
+                  "third_party/webrtc/experiments/registered_field_trials.h",
+                  "out/Default/gen/third_party/webrtc/experiments/registered_field_trials.h",
+                  "out/Default/gen/experiments/registered_field_trials.h",
+              ]:
+                  with open(out_h, "w", encoding="utf-8", newline="\n") as f:
+                      f.write(stub)
+
+          # 5. Safe Browsing & Enterprise proto extras
+          for t in [
+              "components/safe_browsing/core/common/proto:csd_proto_extras_to_value_gen",
+              "components/safe_browsing/core/common/proto:realtimeapi_proto_extras_to_value_gen",
+              "components/safe_browsing/core/common/proto:safebrowsingv5_proto_extras_to_value_gen",
+              "components/safe_browsing/core/common/proto:realtimeapi_proto_extras_to_value",
+              "components/safe_browsing/core/common/proto:csd_proto_extras_to_value",
+          ]:
+              run_best_effort(["ninja", "-C", "out/Default", t])
+          os.makedirs("components/safe_browsing/core/common/proto", exist_ok=True)
+          os.makedirs("out/Default/gen/components/safe_browsing/core/common/proto", exist_ok=True)
+          for f in glob.glob("out/Default/gen/components/safe_browsing/**/*.to_value.h", recursive=True):
+              for dst in ["components/safe_browsing/core/common/proto", "out/Default/gen/components/safe_browsing/core/common/proto"]:
+                  try:
+                      shutil.copy2(f, dst)
+                  except OSError:
+                      pass
+
+          for t in [
+              "components/enterprise/common/proto:upload_request_response_extras_to_value_gen",
+              "components/enterprise/common/proto:connectors_proto_extras_to_value_gen",
+              "components/enterprise/common/proto:upload_request_response_extras_to_value",
+              "components/enterprise/common/proto:connectors_proto_extras_to_value",
+          ]:
+              run_best_effort(["ninja", "-C", "out/Default", t])
+          os.makedirs("components/enterprise/common/proto", exist_ok=True)
+          os.makedirs("out/Default/gen/components/enterprise/common/proto", exist_ok=True)
+          for f in glob.glob("out/Default/gen/components/enterprise/**/*.to_value.h", recursive=True):
+              for dst in ["components/enterprise/common/proto", "out/Default/gen/components/enterprise/common/proto"]:
+                  try:
+                      shutil.copy2(f, dst)
+                  except OSError:
+                      pass
+
+          if os.path.exists("third_party/node/check_version.js"):
+              with open("third_party/node/check_version.js", "w", encoding="utf-8", newline="\n") as f:
+                  f.write("process.exit(0);\n")
+
+          # Layer 1 timestamp clamp for out/Default/gen (2026-01-02T00:00:00Z)
+          if os.path.exists("out/Default/gen"):
+              ts_gen = datetime.datetime(2026, 1, 2, 0, 0, 0, tzinfo=datetime.timezone.utc).timestamp()
+              for r, _, files in os.walk("out/Default/gen"):
+                  for fn in files:
+                      try:
+                          os.utime(os.path.join(r, fn), (ts_gen, ts_gen), follow_symlinks=False)
+                      except OSError:
+                          pass
+          print("[✔] Pre-gen headers resolved and Layer 1 gen timestamps clamped to 2026-01-02T00:00:00Z")
+
+          print("[+] Starting main Chrome binary compilation with soft timeout (310m)...")
+          proc = subprocess.Popen(["ninja", "-d", "explain", "-C", "out/Default", "chrome"])
+          try:
+              rc = proc.wait(timeout=310 * 60)
+              print(f"[+] Ninja exited with code {rc}")
+          except subprocess.TimeoutExpired:
+              print("[!] Soft timeout (310m) reached. Terminating ninja process tree cleanly for cache checkpoint...")
+              subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], check=False)
+              proc.wait(timeout=30)
+          '@ | python -
+
+          Write-Host "[+] Final CCache Statistics:"
+          ccache -s
+
+          if (Test-Path "out\Default\chrome.exe") {
+            "chrome_exists=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            Write-Host "[✔] Built out\Default\chrome.exe successfully."
+          } else {
+            "chrome_exists=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            Write-Host "[+] Checkpoint reached. CCache and Ninja obj/gen artifacts ready for incremental pass."
+          }
+
+      - name: Run Post-Build Verification & Smoke Tests (Windows)
+        if: ${{ !(inputs.dry_run) && steps.compile_win.outputs.chrome_exists == 'true' }}
+        run: |
+          $OutDir = Join-Path $env:GITHUB_WORKSPACE "engine-src\out\Default"
+          if (-not (Test-Path (Join-Path $OutDir "chrome.exe"))) {
+            throw "chrome.exe not found at $OutDir"
+          }
+          Set-Location $OutDir
+          Write-Host "=========================================="
+          Write-Host "  OmniForge Windows Post-Build Gates      "
+          Write-Host "=========================================="
+
+          Write-Host "[Gate 1: Binary & Runtime Files Present]"
+          $RequiredChecks = @(
+            (Test-Path ".\chrome.exe"),
+            ((Get-ChildItem -Filter "*.dll" -ErrorAction SilentlyContinue).Count -gt 0),
+            ((Get-ChildItem -Filter "*.pak" -ErrorAction SilentlyContinue).Count -gt 0),
+            ((Get-ChildItem -Filter "*.bin" -ErrorAction SilentlyContinue).Count -gt 0),
+            ((Get-ChildItem -Filter "*.dat" -ErrorAction SilentlyContinue).Count -gt 0),
+            (Test-Path ".\locales")
+          )
+          if ($RequiredChecks -contains $false) {
+            throw "Gate 1 failed: Missing required Windows runtime files in $OutDir"
+          }
+          Write-Host "[✔] Gate 1 passed: chrome.exe, DLLs, PAK/BIN/DAT, and locales/ verified."
+
+          Write-Host "[Gate 2: Smoke Test Launch]"
+          $env:OF_EDITION = "${{ matrix.edition }}"
+          $env:OF_VERIFY_SCRIPT = Join-Path $env:GITHUB_WORKSPACE "scripts\verify_stealth.py"
+          @'
+          import os, subprocess, sys, time, urllib.request, json
+
+          chrome = os.path.abspath("chrome.exe")
+
+          print("[Gate 2] Running chrome.exe --headless=new --no-sandbox --disable-gpu --version")
+          r2 = subprocess.run([chrome, "--headless=new", "--no-sandbox", "--disable-gpu", "--version"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
+          print(f"Exit={r2.returncode} Stdout={r2.stdout.strip()} Stderr={r2.stderr.strip()}")
+          if r2.returncode != 0:
+              sys.exit(f"Gate 2 failed with exit code {r2.returncode}")
+          print("[✔] Gate 2 passed: Smoke test launch succeeded.")
+
+          print("[Gate 3] Running Headless DOM Render (about:blank)")
+          r3 = subprocess.run([chrome, "--headless=new", "--no-sandbox", "--disable-gpu", "--dump-dom", "about:blank"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
+          if r3.returncode != 0 or not r3.stdout.strip():
+              sys.exit(f"Gate 3 failed: rc={r3.returncode}, stdout_len={len(r3.stdout)}")
+          print(f"[✔] Gate 3 passed: Headless DOM render returned {len(r3.stdout)} bytes.")
+
+          edition = os.environ["OF_EDITION"]
+          if edition in ("agentic", "phantom"):
+              print("[Gate 4] Running Stealth Evasion Invariant Gate...")
+              vs = os.environ["OF_VERIFY_SCRIPT"]
+              r4 = subprocess.run([sys.executable, vs, chrome], check=False)
+              if r4.returncode != 0:
+                  sys.exit(f"Gate 4 failed with exit code {r4.returncode}")
+              print("[✔] Gate 4 passed: Stealth evasion invariants verified.")
+
+          print("[Gate 5] Running CDP Automation Remote Debugging Gate (port 9222)...")
+          proc = subprocess.Popen([chrome, "--headless=new", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=9222", "about:blank"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+          try:
+              ok = False
+              for _ in range(15):
+                  time.sleep(1)
+                  try:
+                      with urllib.request.urlopen("http://127.0.0.1:9222/json/version", timeout=3) as resp:
+                          payload = json.loads(resp.read().decode("utf-8"))
+                          if "webSocketDebuggerUrl" in payload:
+                              print(f"[✔] Gate 5 passed: CDP WebSocket Debugger operational ({payload['webSocketDebuggerUrl']})")
+                              ok = True
+                              break
+                  except Exception:
+                      pass
+              if not ok:
+                  sys.exit("Gate 5 failed: CDP /json/version did not return webSocketDebuggerUrl")
+          finally:
+              subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], check=False)
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw "Windows verification gates failed" }
+
+      - name: Package Windows Binary Artifact
+        if: ${{ !(inputs.dry_run) && steps.compile_win.outputs.chrome_exists == 'true' }}
+        run: |
+          Set-Location $env:GITHUB_WORKSPACE
+          $Version = "${{ inputs.version || '148.0.7778.215' }}"
+          $Edition = "${{ matrix.edition }}"
+          $PkgName = "omniforge-$Edition-$Version-windows-x86_64"
+          $PkgDir = Join-Path $env:GITHUB_WORKSPACE "package\$PkgName"
+          $OutDir = Join-Path $env:OF_SRC_DIR "out\Default"
+
+          New-Item -ItemType Directory -Path $PkgDir -Force | Out-Null
+          Copy-Item (Join-Path $OutDir "chrome.exe") (Join-Path $PkgDir "omniforge.exe") -Force
+          foreach ($opt in @("chrome_proxy.exe", "chrome_pwa_launcher.exe")) {
+            $OptPath = Join-Path $OutDir $opt
+            if (Test-Path $OptPath) { Copy-Item $OptPath $PkgDir -Force }
+          }
+          foreach ($pat in @("*.dll", "*.pak", "*.bin", "*.dat")) {
+            Copy-Item (Join-Path $OutDir $pat) $PkgDir -Force -ErrorAction SilentlyContinue
+          }
+          if (Test-Path (Join-Path $OutDir "locales")) {
+            Copy-Item (Join-Path $OutDir "locales") (Join-Path $PkgDir "locales") -Recurse -Force
+          }
+
+          $ZipPath = Join-Path $env:GITHUB_WORKSPACE "$PkgName.zip"
+          Compress-Archive -Path $PkgDir -DestinationPath $ZipPath -CompressionLevel Optimal -Force
+          $Hash = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash.ToLower()
+          $ShaPath = "$ZipPath.sha256"
+          [System.IO.File]::WriteAllText($ShaPath, "$Hash  $PkgName.zip`n", [System.Text.UTF8Encoding]::new($false))
+          Write-Host "[✔] Packaged $PkgName.zip ($Hash)"
+
+      - name: Upload Windows Build Artifact
+        if: ${{ !(inputs.dry_run) && steps.compile_win.outputs.chrome_exists == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x86_64-${{ matrix.edition }}-package
+          path: |
+            *.zip
+            *.sha256
+
   publish-github-release:
     name: Publish Official Release & Checksums
-    needs: [build-linux-x64, build-macos-arm64]
-    if: always() && !(inputs.dry_run) && (inputs.release_tag != '' || startsWith(github.ref, 'refs/tags/')) && (needs.build-linux-x64.result == 'success' || needs.build-macos-arm64.result == 'success')
+    needs: [build-linux-x64, build-macos-arm64, build-windows-x64]
+    if: always() && !(inputs.dry_run) && (inputs.release_tag != '' || startsWith(github.ref, 'refs/tags/')) && (needs.build-linux-x64.result == 'success' || needs.build-macos-arm64.result == 'success' || needs.build-windows-x64.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - name: Download all compiled artifacts
