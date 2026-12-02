@@ -1632,12 +1632,17 @@ jobs:
           pl_path = os.path.join(wl, "pruning.list")
           with open(pl_path, "r", encoding="utf-8") as f:
               lines = f.readlines()
-          keep_pat = re.compile(r"^third_party/rust/chromium_crates_io/vendor/windows_.*_msvc.*\.lib$")
+          keep_pat = re.compile(
+              r"^(third_party/rust/chromium_crates_io/vendor/windows_.*_msvc.*\.lib$"
+              r"|chrome/app/etw_events/"
+              r"|third_party/dawn/third_party/gn/dxc/win_build_output/"
+              r"|third_party/win_build_output/)"
+          )
           filtered = [l for l in lines if not keep_pat.match(l.strip())]
           if len(filtered) != len(lines):
               with open(pl_path, "w", encoding="utf-8", newline="\n") as f:
                   f.writelines(filtered)
-              print(f"[OK] Preserved {len(lines) - len(filtered)} Rust Windows MSVC .lib entries from pruning.list.")
+              print(f"[OK] Preserved {len(lines) - len(filtered)} Windows build-dependency entries from pruning.list.")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw "Failed to adapt pruning rules for Windows" }
           python "$Whitelist\utils\prune_binaries.py" . "$Whitelist\pruning.list"
