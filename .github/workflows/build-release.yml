@@ -1293,6 +1293,8 @@ jobs:
           "OF_BIN_DIR=$OfBin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "OF_CCACHE_DIR=$OfCcache" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "DEPOT_TOOLS_WIN_TOOLCHAIN=0" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "PYTHONUTF8=1" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "PYTHONIOENCODING=utf-8" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "CDS_CLANG_BUCKET_OVERRIDE=https://commondatastorage.googleapis.com/chromium-browser-clang" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "CDS_CLANG_BUCKET_URL=https://commondatastorage.googleapis.com/chromium-browser-clang" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
@@ -1564,7 +1566,7 @@ jobs:
                           os.utime(fp, (ts, ts))
                   except OSError:
                       pass
-          print("[✔] Layer 0 source timestamps clamped to 2026-01-01T00:00:00Z")
+          print("[OK] Layer 0 source timestamps clamped to 2026-01-01T00:00:00Z")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw "Timestamp clamping failed" }
           Write-Host "[+] Phase 3 (Layer 0 os.utime clamp) elapsed: $([math]::Round($Sw.Elapsed.TotalSeconds, 1))s"
@@ -1624,7 +1626,7 @@ jobs:
               c = c.replace("extension_urls::IsWebstoreDomain(response_url)", "false")
               with open(p, "w", encoding="utf-8", newline="\n") as f:
                   f.write(c)
-              print("[✔] Sanitized google_url_loader_throttle.cc: disabled Webstore domain check.")
+              print("[OK] Sanitized google_url_loader_throttle.cc: disabled Webstore domain check.")
 
           for p in glob.glob("tools/**/*.xml", recursive=True) + glob.glob("components/**/*.xml", recursive=True):
               try:
@@ -1650,10 +1652,10 @@ jobs:
                                       c = c.replace("google.com", "google.com|9oo91e.qjz9zk").replace("chromium.org", "chromium.org|ch40m1um.qjz9zk")
                                       with open(fp, "w", encoding="utf-8", newline="\n") as f:
                                           f.write(c)
-                                      print(f"[✔] Extended owner regex domains in {fp}")
+                                      print(f"[OK] Extended owner regex domains in {fp}")
                               except Exception:
                                   pass
-          print("[✔] Sanitized tools/metrics and components/metrics successfully.")
+          print("[OK] Sanitized tools/metrics and components/metrics successfully.")
 
           p = "chrome/browser/ui/views/user_education/browser_user_education_service.cc"
           if os.path.exists(p):
@@ -1664,7 +1666,7 @@ jobs:
                   c = c.replace("SearchifyStarted()", "false")
                   with open(p, "w", encoding="utf-8", newline="\n") as f:
                       f.write(c)
-                  print("[✔] Neutralized SearchifyStarted in browser_user_education_service.cc")
+                  print("[OK] Neutralized SearchifyStarted in browser_user_education_service.cc")
 
           for ph in glob.glob("components/pdf/**/*.h", recursive=True) + glob.glob("pdf/**/*.h", recursive=True):
               if os.path.basename(ph) == "pdf_document_helper.h":
@@ -1677,7 +1679,7 @@ jobs:
                               h = h[:idx+7] + "\n  bool SearchifyStarted() const { return false; }\n" + h[idx+7:]
                               with open(ph, "w", encoding="utf-8", newline="\n") as f:
                                   f.write(h)
-                              print(f"[✔] Injected stub SearchifyStarted() into {ph}")
+                              print(f"[OK] Injected stub SearchifyStarted() into {ph}")
                   except Exception as e:
                       print(f"Warning: failed injecting into {ph}: {e}")
 
@@ -1690,14 +1692,14 @@ jobs:
                   c = re.sub(pat, "if (sandbox_type == sandbox::mojom::Sandbox::kScreenAI) {\n    return false;\n  }", c)
                   with open(p, "w", encoding="utf-8", newline="\n") as f:
                       f.write(c)
-                  print("[✔] Neutralized ScreenAI sandbox parameter block in chrome_content_browser_client.cc")
+                  print("[OK] Neutralized ScreenAI sandbox parameter block in chrome_content_browser_client.cc")
               else:
                   sub_pat = r"screen_ai::ScreenAIInstallState::GetInstance\(\)\s*->get_component_binary_path\(\)"
                   if re.search(sub_pat, c):
                       c = re.sub(sub_pat, "base::FilePath()", c)
                       with open(p, "w", encoding="utf-8", newline="\n") as f:
                           f.write(c)
-                      print("[✔] Neutralized ScreenAIInstallState get_component_binary_path in chrome_content_browser_client.cc")
+                      print("[OK] Neutralized ScreenAIInstallState get_component_binary_path in chrome_content_browser_client.cc")
                   else:
                       print("[-] ScreenAI block not found in " + p)
           '@ | python -
@@ -1766,7 +1768,7 @@ jobs:
                                   os.utime(fp, (ts, ts))
                           except OSError:
                               pass
-          print("[✔] Toolchain timestamps clamped to 2026-01-01T00:00:00Z")
+          print("[OK] Toolchain timestamps clamped to 2026-01-01T00:00:00Z")
           '@ | python -
 
       - name: Setup & Restore Build Cache (CCache & Ninja Targets)
@@ -1827,7 +1829,7 @@ jobs:
           ])
           with open("out/Default/args.gn", "w", encoding="utf-8", newline="\n") as f:
               f.write("\n".join(args_lines) + "\n")
-          print("[✔] Wrote out/Default/args.gn")
+          print("[OK] Wrote out/Default/args.gn")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw "Failed to write args.gn" }
 
@@ -2014,7 +2016,7 @@ jobs:
                               os.utime(fp, (ts_gen, ts_gen))
                       except OSError:
                           pass
-          print("[✔] Pre-gen headers resolved and Layer 1 gen timestamps clamped to 2026-01-02T00:00:00Z")
+          print("[OK] Pre-gen headers resolved and Layer 1 gen timestamps clamped to 2026-01-02T00:00:00Z")
 
           job_start_str = os.environ.get("OF_JOB_START_UTC", "")
           elapsed_min = 0.0
@@ -2083,13 +2085,13 @@ jobs:
           print(f"Exit={r2.returncode} Stdout={r2.stdout.strip()} Stderr={r2.stderr.strip()}")
           if r2.returncode != 0:
               sys.exit(f"Gate 2 failed with exit code {r2.returncode}")
-          print("[✔] Gate 2 passed: Smoke test launch succeeded.")
+          print("[OK] Gate 2 passed: Smoke test launch succeeded.")
 
           print("[Gate 3] Running Headless DOM Render (about:blank)")
           r3 = subprocess.run([chrome, "--headless=new", "--no-sandbox", "--disable-gpu", "--dump-dom", "about:blank"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
           if r3.returncode != 0 or not r3.stdout.strip():
               sys.exit(f"Gate 3 failed: rc={r3.returncode}, stdout_len={len(r3.stdout)}")
-          print(f"[✔] Gate 3 passed: Headless DOM render returned {len(r3.stdout)} bytes.")
+          print(f"[OK] Gate 3 passed: Headless DOM render returned {len(r3.stdout)} bytes.")
 
           edition = os.environ["OF_EDITION"]
           if edition in ("agentic", "phantom"):
@@ -2098,7 +2100,7 @@ jobs:
               r4 = subprocess.run([sys.executable, vs, chrome], check=False)
               if r4.returncode != 0:
                   sys.exit(f"Gate 4 failed with exit code {r4.returncode}")
-              print("[✔] Gate 4 passed: Stealth evasion invariants verified.")
+              print("[OK] Gate 4 passed: Stealth evasion invariants verified.")
 
           print("[Gate 5] Running CDP Automation Remote Debugging Gate (port 9222)...")
           proc = subprocess.Popen([chrome, "--headless=new", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=9222", "about:blank"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -2110,7 +2112,7 @@ jobs:
                       with urllib.request.urlopen("http://127.0.0.1:9222/json/version", timeout=3) as resp:
                           payload = json.loads(resp.read().decode("utf-8"))
                           if "webSocketDebuggerUrl" in payload:
-                              print(f"[✔] Gate 5 passed: CDP WebSocket Debugger operational ({payload['webSocketDebuggerUrl']})")
+                              print(f"[OK] Gate 5 passed: CDP WebSocket Debugger operational ({payload['webSocketDebuggerUrl']})")
                               ok = True
                               break
                   except Exception:
