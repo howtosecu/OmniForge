@@ -1478,12 +1478,47 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Failed to download $Url" }
           Write-Host "[+] Phase 1 (curl download) elapsed: $([math]::Round($Sw.Elapsed.TotalSeconds, 1))s"
 
-          Write-Host "[+] Extracting tarball into $env:OF_SRC_DIR..."
+          Write-Host "[+] Decompressing .tar.xz via 7-Zip into $env:OF_ROOT..."
           $Sw.Restart()
-          & "$env:SystemRoot\System32\tar.exe" -xf $Tarball --strip-components=1 -C $env:OF_SRC_DIR
-          if ($LASTEXITCODE -ne 0) { throw "Failed to extract $Tarball" }
+          $SevenZip = (Get-Command 7z -ErrorAction SilentlyContinue).Source
+          if (-not $SevenZip -and (Test-Path "C:\Program Files\7-Zip\7z.exe")) {
+            $SevenZip = "C:\Program Files\7-Zip\7z.exe"
+          }
+          if (-not $SevenZip) {
+            choco install 7zip -y --no-progress
+            $SevenZip = "C:\Program Files\7-Zip\7z.exe"
+          }
+          $TarFile = Join-Path $env:OF_ROOT "engine.tar"
+          if (Test-Path $TarFile) { Remove-Item -Path $TarFile -Force }
+          & $SevenZip x $Tarball "-o$env:OF_ROOT" -y -bd
+          if ($LASTEXITCODE -gt 1) { throw "7z xz decompression failed with exit code $LASTEXITCODE" }
           Remove-Item -Path $Tarball -Force
-          Write-Host "[+] Phase 2 (System32\tar.exe extract) elapsed: $([math]::Round($Sw.Elapsed.TotalSeconds, 1))s"
+          if (-not (Test-Path $TarFile)) {
+            $FoundTar = Get-ChildItem -Path $env:OF_ROOT -Filter "*.tar" | Select-Object -First 1
+            if (-not $FoundTar) { throw "Decompressed .tar archive not found in $env:OF_ROOT" }
+            $TarFile = $FoundTar.FullName
+          }
+          Write-Host "[+] Phase 2a (7z .tar.xz -> .tar) elapsed: $([math]::Round($Sw.Elapsed.TotalSeconds, 1))s"
+
+          Write-Host "[+] Extracting .tar via 7-Zip into $env:OF_SRC_DIR..."
+          $Sw.Restart()
+          $ExtractTmp = Join-Path $env:OF_ROOT "extract_tmp"
+          if (Test-Path $ExtractTmp) { Remove-Item -Path $ExtractTmp -Recurse -Force }
+          New-Item -ItemType Directory -Path $ExtractTmp -Force | Out-Null
+          & $SevenZip x $TarFile "-o$ExtractTmp" -aoa -y -bd
+          if ($LASTEXITCODE -gt 1) { throw "7z tar extraction failed with exit code $LASTEXITCODE" }
+          Remove-Item -Path $TarFile -Force
+
+          $TopDir = Get-ChildItem -Path $ExtractTmp -Directory | Where-Object { $_.Name -like "chromium*" } | Select-Object -First 1
+          if (-not $TopDir) {
+            $TopDir = Get-ChildItem -Path $ExtractTmp -Directory | Select-Object -First 1
+          }
+          if (-not $TopDir) { throw "Extracted top-level source directory not found under $ExtractTmp" }
+          Write-Host "[+] Moving $($TopDir.Name) contents into $env:OF_SRC_DIR..."
+          Get-ChildItem -Path $TopDir.FullName -Force | Move-Item -Destination $env:OF_SRC_DIR -Force
+          Remove-Item -Path $ExtractTmp -Recurse -Force
+          $RootItems = (Get-ChildItem -Path $env:OF_SRC_DIR -Force).Count
+          Write-Host "[+] Phase 2b (7z .tar -> OF_SRC_DIR, $RootItems root entries) elapsed: $([math]::Round($Sw.Elapsed.TotalSeconds, 1))s"
 
           Write-Host "[+] Setting source tree to reproducible past epoch (2026-01-01T00:00:00Z)..."
           $Sw.Restart()
