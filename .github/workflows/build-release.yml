@@ -1420,7 +1420,7 @@ jobs:
           Expand-Archive -Path $NinjaZip -DestinationPath $NinjaTmp -Force
           $NinjaExe = Get-ChildItem -Path $NinjaTmp -Recurse -Filter "ninja.exe" | Select-Object -First 1
           Copy-Item $NinjaExe.FullName (Join-Path $env:OF_BIN_DIR "ninja.exe") -Force
-          Remove-Item $NinjaZip, $NinjaTmp -Recurse -Force
+          Remove-Item $NinjaZip, $NinjaTmp -Recurse -Force -ErrorAction SilentlyContinue
           & (Join-Path $env:OF_BIN_DIR "ninja.exe") --version
 
           Write-Host "[+] Installing Google CIPD GN binary (windows-amd64, ddc6c4ae)..."
@@ -1431,7 +1431,7 @@ jobs:
           Expand-Archive -Path $GnZip -DestinationPath $GnTmp -Force
           $GnExe = Get-ChildItem -Path $GnTmp -Recurse -Filter "gn.exe" | Select-Object -First 1
           Copy-Item $GnExe.FullName (Join-Path $env:OF_BIN_DIR "gn.exe") -Force
-          Remove-Item $GnZip, $GnTmp -Recurse -Force
+          Remove-Item $GnZip, $GnTmp -Recurse -Force -ErrorAction SilentlyContinue
           & (Join-Path $env:OF_BIN_DIR "gn.exe") --version
 
           Write-Host "[+] Installing ccache v4.14.4 for Windows clang-cl..."
@@ -1449,7 +1449,7 @@ jobs:
             Expand-Archive -Path $CcacheZip -DestinationPath $CcacheTmp -Force
             $CcacheExe = Get-ChildItem -Path $CcacheTmp -Recurse -Filter "ccache.exe" | Select-Object -First 1
             Copy-Item $CcacheExe.FullName (Join-Path $env:OF_BIN_DIR "ccache.exe") -Force
-            Remove-Item $CcacheZip, $CcacheTmp -Recurse -Force
+            Remove-Item $CcacheZip, $CcacheTmp -Recurse -Force -ErrorAction SilentlyContinue
           }
           & (Join-Path $env:OF_BIN_DIR "ccache.exe") --version
 
@@ -1503,7 +1503,7 @@ jobs:
           Write-Host "[+] Extracting .tar via 7-Zip into $env:OF_SRC_DIR..."
           $Sw.Restart()
           $ExtractTmp = Join-Path $env:OF_ROOT "extract_tmp"
-          if (Test-Path $ExtractTmp) { Remove-Item -Path $ExtractTmp -Recurse -Force }
+          if (Test-Path $ExtractTmp) { Remove-Item -Path $ExtractTmp -Recurse -Force -ErrorAction SilentlyContinue }
           New-Item -ItemType Directory -Path $ExtractTmp -Force | Out-Null
           & $SevenZip x $TarFile "-o$ExtractTmp" -aoa -y -bd
           if ($LASTEXITCODE -gt 1) { throw "7z tar extraction failed with exit code $LASTEXITCODE" }
@@ -1516,7 +1516,7 @@ jobs:
           if (-not $TopDir) { throw "Extracted top-level source directory not found under $ExtractTmp" }
           Write-Host "[+] Moving $($TopDir.Name) contents into $env:OF_SRC_DIR..."
           Get-ChildItem -Path $TopDir.FullName -Force | Move-Item -Destination $env:OF_SRC_DIR -Force
-          Remove-Item -Path $ExtractTmp -Recurse -Force
+          Remove-Item -Path $ExtractTmp -Recurse -Force -ErrorAction SilentlyContinue
           $RootItems = (Get-ChildItem -Path $env:OF_SRC_DIR -Force).Count
           Write-Host "[+] Phase 2b (7z .tar -> OF_SRC_DIR, $RootItems root entries) elapsed: $([math]::Round($Sw.Elapsed.TotalSeconds, 1))s"
 
