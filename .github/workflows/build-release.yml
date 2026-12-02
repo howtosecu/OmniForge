@@ -1825,10 +1825,12 @@ jobs:
           Copy-Item $EsbuildExe.FullName "third_party\devtools-frontend\src\third_party\esbuild\esbuild.exe" -Force
           & "third_party\devtools-frontend\src\third_party\esbuild\esbuild.exe" --version
 
-          Write-Host "[+] Deploying gperf.exe into Chromium third_party\gperf\cipd\bin..."
+          Write-Host "[+] Deploying gperf.exe into Chromium third_party\gperf\bin and third_party\gperf\cipd\bin..."
+          New-Item -ItemType Directory -Path "third_party\gperf\bin" -Force | Out-Null
           New-Item -ItemType Directory -Path "third_party\gperf\cipd\bin" -Force | Out-Null
+          Copy-Item (Join-Path $env:OF_BIN_DIR "gperf.exe") "third_party\gperf\bin\gperf.exe" -Force
           Copy-Item (Join-Path $env:OF_BIN_DIR "gperf.exe") "third_party\gperf\cipd\bin\gperf.exe" -Force
-          & "third_party\gperf\cipd\bin\gperf.exe" --version
+          & "third_party\gperf\bin\gperf.exe" --version
 
           Write-Host "[+] Deploying CIPD gn.exe into buildtools\win\gn.exe..."
           New-Item -ItemType Directory -Path "buildtools\win" -Force | Out-Null
