@@ -1527,7 +1527,7 @@ jobs:
           if res.returncode > 1:
               lines = res.stdout.splitlines()
               err_lines = [l for l in lines if "ERROR:" in l]
-              non_sym_errors = [l for l in err_lines if ("symbolic link" not in l and "Dangerous link path" not in l)]
+              non_sym_errors = [l for l in err_lines if ("symbolic link" not in l and "Dangerous link" not in l)]
               build_gn = glob.glob(os.path.join(extract_tmp, "*", "BUILD.gn"))
               print(f"[!] 7z reported {len(err_lines)} error lines ({len(non_sym_errors)} non-symlink); BUILD.gn found: {bool(build_gn)}")
               if non_sym_errors or not build_gn:
