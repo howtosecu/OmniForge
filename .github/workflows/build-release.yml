@@ -1555,18 +1555,56 @@ jobs:
           Write-Host "[+] Setting source tree to reproducible past epoch (2026-01-01T00:00:00Z)..."
           $Sw.Restart()
           @'
-          import datetime, os
+          import datetime, os, stat
           root_dir = os.environ["OF_SRC_DIR"]
           ts = datetime.datetime(2026, 1, 1, 0, 0, 0, tzinfo=datetime.timezone.utc).timestamp()
-          for r, _, files in os.walk(root_dir):
-              for f in files:
-                  fp = os.path.join(r, f)
+          removed_links = 0
+
+          def sanitize_link(fp):
+              global removed_links
+              try:
+                  st = os.stat(fp)
+                  if stat.S_ISDIR(st.st_mode):
+                      try:
+                          os.rmdir(fp)
+                      except OSError:
+                          os.unlink(fp)
+                      removed_links += 1
+                      return True
+              except OSError:
                   try:
-                      if not os.path.islink(fp):
-                          os.utime(fp, (ts, ts))
+                      os.chmod(fp, stat.S_IWRITE)
                   except OSError:
                       pass
-          print("[OK] Layer 0 source timestamps clamped to 2026-01-01T00:00:00Z")
+                  try:
+                      os.unlink(fp)
+                  except OSError:
+                      try:
+                          os.rmdir(fp)
+                      except OSError:
+                          pass
+                  removed_links += 1
+                  return True
+              return False
+
+          for r, dirs, files in os.walk(root_dir):
+              kept_dirs = []
+              for d in dirs:
+                  dp = os.path.join(r, d)
+                  if os.path.islink(dp) and sanitize_link(dp):
+                      continue
+                  kept_dirs.append(d)
+              dirs[:] = kept_dirs
+              for f in files:
+                  fp = os.path.join(r, f)
+                  if os.path.islink(fp):
+                      sanitize_link(fp)
+                      continue
+                  try:
+                      os.utime(fp, (ts, ts))
+                  except OSError:
+                      pass
+          print(f"[OK] Layer 0 source timestamps clamped to 2026-01-01T00:00:00Z (sanitized {removed_links} broken/dir symlinks)")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw "Timestamp clamping failed" }
           Write-Host "[+] Phase 3 (Layer 0 os.utime clamp) elapsed: $([math]::Round($Sw.Elapsed.TotalSeconds, 1))s"
