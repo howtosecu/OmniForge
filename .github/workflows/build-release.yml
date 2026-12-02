@@ -1615,6 +1615,31 @@ jobs:
           Set-Location $env:OF_SRC_DIR
           $Whitelist = Join-Path $env:GITHUB_WORKSPACE "core-whitelist"
           $DomCache = Join-Path $env:OF_ROOT "domsubcache.tar.gz"
+          $env:OF_WHITELIST_DIR = $Whitelist
+          @'
+          import os, re
+          wl = os.environ["OF_WHITELIST_DIR"]
+
+          pb_path = os.path.join(wl, "utils", "prune_binaries.py")
+          with open(pb_path, "r", encoding="utf-8") as f:
+              pb = f.read()
+          if "str(node.relative_to(unpack_root))" in pb:
+              pb = pb.replace("str(node.relative_to(unpack_root))", "node.relative_to(unpack_root).as_posix()")
+              with open(pb_path, "w", encoding="utf-8", newline="\n") as f:
+                  f.write(pb)
+              print("[OK] Patched prune_binaries.py KEEP_FILES check for Windows POSIX paths.")
+
+          pl_path = os.path.join(wl, "pruning.list")
+          with open(pl_path, "r", encoding="utf-8") as f:
+              lines = f.readlines()
+          keep_pat = re.compile(r"^third_party/rust/chromium_crates_io/vendor/windows_.*_msvc.*\.lib$")
+          filtered = [l for l in lines if not keep_pat.match(l.strip())]
+          if len(filtered) != len(lines):
+              with open(pl_path, "w", encoding="utf-8", newline="\n") as f:
+                  f.writelines(filtered)
+              print(f"[OK] Preserved {len(lines) - len(filtered)} Rust Windows MSVC .lib entries from pruning.list.")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw "Failed to adapt pruning rules for Windows" }
           python "$Whitelist\utils\prune_binaries.py" . "$Whitelist\pruning.list"
           if ($LASTEXITCODE -ne 0) { throw "prune_binaries.py failed" }
           python "$Whitelist\utils\domain_substitution.py" apply -r "$Whitelist\domain_regex.list" -f "$Whitelist\domain_substitution.list" -c "$DomCache" .
@@ -1906,10 +1931,10 @@ jobs:
           $env:CCACHE_BASEDIR = $env:OF_ROOT
 
           Write-Host "[+] Initial CCache Status:"
-          ccache -s
+          ccache -s -v
 
           @'
-          import datetime, glob, os, shutil, subprocess
+          import datetime, glob, os, shutil, subprocess, sys
 
           def run_best_effort(cmd):
               print(f"[+] Pre-gen: {' '.join(cmd)}")
@@ -2085,14 +2110,21 @@ jobs:
           try:
               rc = proc.wait(timeout=budget_min * 60)
               print(f"[+] Ninja exited with code {rc}")
+              if rc != 0:
+                  sys.exit(rc)
           except subprocess.TimeoutExpired:
               print(f"[!] Soft timeout ({budget_min}m) reached. Terminating ninja process tree cleanly for cache checkpoint...")
               subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], check=False)
               proc.wait(timeout=30)
           '@ | python -
+          $NinjaExit = $LASTEXITCODE
 
           Write-Host "[+] Final CCache Statistics:"
-          ccache -s
+          ccache -s -v
+
+          if ($NinjaExit -ne 0) {
+            throw "Ninja compilation failed with exit code $NinjaExit"
+          }
 
           if (Test-Path "out\Default\chrome.exe") {
             "chrome_exists=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
