@@ -1500,14 +1500,44 @@ jobs:
           }
           Write-Host "[+] Phase 2a (7z .tar.xz -> .tar) elapsed: $([math]::Round($Sw.Elapsed.TotalSeconds, 1))s"
 
-          Write-Host "[+] Extracting .tar via 7-Zip into $env:OF_SRC_DIR..."
+          Write-Host "[+] Extracting .tar via 7-Zip (-snld) into $env:OF_SRC_DIR..."
           $Sw.Restart()
           $ExtractTmp = Join-Path $env:OF_ROOT "extract_tmp"
           if (Test-Path $ExtractTmp) { Remove-Item -Path $ExtractTmp -Recurse -Force -ErrorAction SilentlyContinue }
           New-Item -ItemType Directory -Path $ExtractTmp -Force | Out-Null
-          & $SevenZip x $TarFile "-o$ExtractTmp" -aoa -y -bd
-          if ($LASTEXITCODE -gt 1) { throw "7z tar extraction failed with exit code $LASTEXITCODE" }
-          Remove-Item -Path $TarFile -Force
+          $env:OF_7Z_EXE = $SevenZip
+          $env:OF_TAR_FILE = $TarFile
+          $env:OF_EXTRACT_TMP = $ExtractTmp
+          @'
+          import glob, os, subprocess, sys
+
+          seven_zip = os.environ["OF_7Z_EXE"]
+          tar_file = os.environ["OF_TAR_FILE"]
+          extract_tmp = os.environ["OF_EXTRACT_TMP"]
+
+          res = subprocess.run(
+              [seven_zip, "x", tar_file, f"-o{extract_tmp}", "-aoa", "-y", "-bd", "-snld"],
+              stdout=subprocess.PIPE,
+              stderr=subprocess.STDOUT,
+              text=True,
+              errors="replace",
+              timeout=2700,
+          )
+          print(f"[+] 7z Phase 2b exit code: {res.returncode}")
+          if res.returncode > 1:
+              lines = res.stdout.splitlines()
+              err_lines = [l for l in lines if "ERROR:" in l]
+              non_sym_errors = [l for l in err_lines if ("symbolic link" not in l and "Dangerous link path" not in l)]
+              build_gn = glob.glob(os.path.join(extract_tmp, "*", "BUILD.gn"))
+              print(f"[!] 7z reported {len(err_lines)} error lines ({len(non_sym_errors)} non-symlink); BUILD.gn found: {bool(build_gn)}")
+              if non_sym_errors or not build_gn:
+                  for l in lines[-40:]:
+                      print(l)
+                  sys.exit(res.returncode)
+              print("[!] Continuing: all 7z sub-item errors were non-fatal POSIX symlink warnings and BUILD.gn is intact.")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw "7z tar extraction failed with exit code $LASTEXITCODE" }
+          Remove-Item -Path $TarFile -Force -ErrorAction SilentlyContinue
 
           $TopDir = Get-ChildItem -Path $ExtractTmp -Directory | Where-Object { $_.Name -like "chromium*" } | Select-Object -First 1
           if (-not $TopDir) {
