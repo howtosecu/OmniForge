@@ -1560,7 +1560,8 @@ jobs:
               for f in files:
                   fp = os.path.join(r, f)
                   try:
-                      os.utime(fp, (ts, ts), follow_symlinks=False)
+                      if not os.path.islink(fp):
+                          os.utime(fp, (ts, ts))
                   except OSError:
                       pass
           print("[✔] Layer 0 source timestamps clamped to 2026-01-01T00:00:00Z")
@@ -1760,7 +1761,9 @@ jobs:
                   for r, _, files in os.walk(d):
                       for f in files:
                           try:
-                              os.utime(os.path.join(r, f), (ts, ts), follow_symlinks=False)
+                              fp = os.path.join(r, f)
+                              if not os.path.islink(fp):
+                                  os.utime(fp, (ts, ts))
                           except OSError:
                               pass
           print("[✔] Toolchain timestamps clamped to 2026-01-01T00:00:00Z")
@@ -2006,7 +2009,9 @@ jobs:
               for r, _, files in os.walk("out/Default/gen"):
                   for fn in files:
                       try:
-                          os.utime(os.path.join(r, fn), (ts_gen, ts_gen), follow_symlinks=False)
+                          fp = os.path.join(r, fn)
+                          if not os.path.islink(fp):
+                              os.utime(fp, (ts_gen, ts_gen))
                       except OSError:
                           pass
           print("[✔] Pre-gen headers resolved and Layer 1 gen timestamps clamped to 2026-01-02T00:00:00Z")
