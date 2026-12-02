@@ -1655,7 +1655,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "patches.py failed" }
 
           @'
-          import glob, os, re
+          import datetime, glob, os, re
 
           p = "chrome/common/google_url_loader_throttle.cc"
           if os.path.exists(p):
@@ -1740,6 +1740,24 @@ jobs:
                       print("[OK] Neutralized ScreenAIInstallState get_component_binary_path in chrome_content_browser_client.cc")
                   else:
                       print("[-] ScreenAI block not found in " + p)
+
+          p = "rlz/BUILD.gn"
+          if os.path.exists(p):
+              with open(p, "r", encoding="utf-8") as f:
+                  c = f.read()
+              changed = False
+              if "if (!is_ios && !is_android) {" in c:
+                  c = c.replace("if (!is_ios && !is_android) {", "if (enable_rlz_support && !is_ios && !is_android) {", 1)
+                  changed = True
+              if "if (!enable_rlz_support)" not in c:
+                  c = c.rstrip() + '\n\nif (!enable_rlz_support) {\n  group("rlz_lib_no_network") {}\n  group("rlz_lib") {}\n}\n'
+                  changed = True
+              if changed:
+                  with open(p, "w", encoding="utf-8", newline="\n") as f:
+                      f.write(c)
+                  ts = datetime.datetime(2026, 1, 1, 0, 0, 0, tzinfo=datetime.timezone.utc).timestamp()
+                  os.utime(p, (ts, ts))
+                  print("[OK] Stubbed disabled RLZ GN targets in rlz/BUILD.gn when !enable_rlz_support")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw "Neutralization script failed" }
 
