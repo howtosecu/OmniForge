@@ -1440,25 +1440,6 @@ jobs:
           Remove-Item $GnZip, $GnTmp -Recurse -Force -ErrorAction SilentlyContinue
           & (Join-Path $env:OF_BIN_DIR "gn.exe") --version
 
-          Write-Host "[+] Installing ccache v4.14.4 for Windows clang-cl..."
-          $CcacheZip = Join-Path $env:OF_ROOT "ccache-win.zip"
-          $CcacheTmp = Join-Path $env:OF_ROOT "ccache-tmp"
-          curl.exe -fSL --retry 5 --retry-all-errors --retry-delay 5 "https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-windows-x86_64.zip" -o $CcacheZip
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "[!] curl ccache failed (exit $LASTEXITCODE); falling back to Chocolatey ccache..."
-            choco install ccache -y --no-progress
-            if ($LASTEXITCODE -ne 0) { throw "Failed to download/install ccache" }
-            $CcacheExe = Get-ChildItem -Path "C:\ProgramData\chocolatey\lib" -Recurse -Filter "ccache.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-            if (-not $CcacheExe) { throw "Real ccache.exe not found after Chocolatey install" }
-            Copy-Item $CcacheExe.FullName (Join-Path $env:OF_BIN_DIR "ccache.exe") -Force
-          } else {
-            Expand-Archive -Path $CcacheZip -DestinationPath $CcacheTmp -Force
-            $CcacheExe = Get-ChildItem -Path $CcacheTmp -Recurse -Filter "ccache.exe" | Select-Object -First 1
-            Copy-Item $CcacheExe.FullName (Join-Path $env:OF_BIN_DIR "ccache.exe") -Force
-            Remove-Item $CcacheZip, $CcacheTmp -Recurse -Force -ErrorAction SilentlyContinue
-          }
-          & (Join-Path $env:OF_BIN_DIR "ccache.exe") --version
-
           Write-Host "[+] Installing gperf and winflexbison3 via Chocolatey..."
           choco install gperf winflexbison3 -y --no-progress
           if ($LASTEXITCODE -ne 0) { throw "Failed to install gperf/winflexbison3" }
@@ -1916,6 +1897,46 @@ jobs:
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw "Failed to hydrate Windows-only DEPS sources" }
 
+          Write-Host "[+] Hydrating Chromium Windows resource compiler (build/toolchain/win/rc/win/rc.exe)..."
+          @'
+          import hashlib, os, subprocess, sys
+
+          rc_sha1_path = os.path.join("build", "toolchain", "win", "rc", "win", "rc.exe.sha1")
+          rc_exe_path = os.path.join("build", "toolchain", "win", "rc", "win", "rc.exe")
+          if not os.path.exists(rc_sha1_path):
+              sys.exit(f"Missing {rc_sha1_path}")
+
+          with open(rc_sha1_path, "r", encoding="utf-8") as f:
+              expected_sha1 = f.read().strip().splitlines()[0].strip().lower()
+          if len(expected_sha1) != 40:
+              sys.exit(f"Invalid SHA-1 in {rc_sha1_path}: {expected_sha1!r}")
+
+          def file_sha1(path):
+              h = hashlib.sha1()
+              with open(path, "rb") as fp:
+                  for chunk in iter(lambda: fp.read(65536), b""):
+                      h.update(chunk)
+              return h.hexdigest().lower()
+
+          if os.path.exists(rc_exe_path) and file_sha1(rc_exe_path) == expected_sha1:
+              print(f"[OK] {rc_exe_path} already present (sha1={expected_sha1[:12]}).")
+          else:
+              os.makedirs(os.path.dirname(rc_exe_path), exist_ok=True)
+              rc_url = f"https://storage.googleapis.com/chromium-browser-clang/rc/{expected_sha1}"
+              print(f"[+] Downloading {rc_url} -> {rc_exe_path}...")
+              res = subprocess.run(
+                  ["curl.exe", "-fSL", "--retry", "5", "--retry-all-errors", "--retry-delay", "5", rc_url, "-o", rc_exe_path],
+                  check=False,
+              )
+              if res.returncode != 0:
+                  sys.exit(f"Failed to download {rc_url} (rc={res.returncode})")
+              actual_sha1 = file_sha1(rc_exe_path)
+              if actual_sha1 != expected_sha1:
+                  sys.exit(f"SHA-1 mismatch for {rc_exe_path}: expected {expected_sha1}, got {actual_sha1}")
+              print(f"[OK] Hydrated {rc_exe_path} (sha1={expected_sha1[:12]}).")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw "Failed to hydrate Windows rc.exe" }
+
           Write-Host "[+] Clamping installed toolchains to reproducible past epoch (2026-01-01T00:00:00Z)..."
           @'
           import datetime, os
@@ -1933,19 +1954,19 @@ jobs:
           print("[OK] Toolchain timestamps clamped to 2026-01-01T00:00:00Z")
           '@ | python -
 
-      - name: Setup & Restore Build Cache (CCache & Ninja Targets)
+      - name: Restore Build Cache (Ninja Targets)
+        id: restore_win_cache
         if: ${{ !(inputs.dry_run) }}
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
-            ${{ env.OF_CCACHE_DIR }}
             ${{ env.OF_SRC_DIR }}\out\Default\obj
             ${{ env.OF_SRC_DIR }}\out\Default\gen
             ${{ env.OF_SRC_DIR }}\out\Default\.ninja_log
             ${{ env.OF_SRC_DIR }}\out\Default\.ninja_deps
-          key: buildcache-v2-${{ matrix.edition }}-win-x64-${{ github.run_id }}
+          key: buildcache-v3-${{ matrix.edition }}-win-x64-${{ github.run_id }}
           restore-keys: |
-            buildcache-v2-${{ matrix.edition }}-win-x64-
+            buildcache-v3-${{ matrix.edition }}-win-x64-
 
       - name: Configure GN Compilation Arguments (Windows x64)
         run: |
@@ -1979,7 +2000,6 @@ jobs:
               "treat_warnings_as_errors = false",
               "clang_use_chrome_plugins = false",
               "chrome_pgo_phase = 0",
-              'cc_wrapper = "ccache"',
               "use_libcxx_modules = false",
               "use_clang_modules = false",
               "enable_precompiled_headers = false",
@@ -2004,16 +2024,6 @@ jobs:
         if: ${{ !(inputs.dry_run) }}
         run: |
           Set-Location $env:OF_SRC_DIR
-
-          $env:CCACHE_DIR = $env:OF_CCACHE_DIR
-          $env:CCACHE_MAXSIZE = "8G"
-          $env:CCACHE_COMPRESS = "1"
-          $env:CCACHE_COMPRESSLEVEL = "6"
-          $env:CCACHE_SLOPPINESS = "include_file_ctime,include_file_mtime,time_macros"
-          $env:CCACHE_BASEDIR = $env:OF_ROOT
-
-          Write-Host "[+] Initial CCache Status:"
-          ccache -s -v
 
           @'
           import datetime, glob, os, shutil, subprocess, sys
@@ -2201,9 +2211,6 @@ jobs:
           '@ | python -
           $NinjaExit = $LASTEXITCODE
 
-          Write-Host "[+] Final CCache Statistics:"
-          ccache -s -v
-
           if ($NinjaExit -ne 0) {
             throw "Ninja compilation failed with exit code $NinjaExit"
           }
@@ -2213,7 +2220,7 @@ jobs:
             Write-Host "[✔] Built out\Default\chrome.exe successfully."
           } else {
             "chrome_exists=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-            Write-Host "[+] Checkpoint reached. CCache and Ninja obj/gen artifacts ready for incremental pass."
+            Write-Host "[+] Checkpoint reached. Ninja obj/gen artifacts ready for incremental pass."
           }
 
       - name: Run Post-Build Verification & Smoke Tests (Windows)
@@ -2332,6 +2339,35 @@ jobs:
           path: |
             *.zip
             *.sha256
+
+      - name: Check Windows Build Cache Readiness
+        id: win_cache_flag
+        if: ${{ always() && !(inputs.dry_run) }}
+        run: |
+          $HasLog = $env:OF_SRC_DIR -and (Test-Path (Join-Path $env:OF_SRC_DIR "out\Default\.ninja_log"))
+          if ($HasLog) {
+            "cache_ready=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            $ObjDir = Join-Path $env:OF_SRC_DIR "out\Default\obj"
+            $ObjCount = 0
+            if (Test-Path $ObjDir) {
+              $ObjCount = (Get-ChildItem -Path $ObjDir -Recurse -File -ErrorAction SilentlyContinue | Measure-Object).Count
+            }
+            Write-Host "[+] Windows build cache ready (.ninja_log present, $ObjCount obj files)."
+          } else {
+            "cache_ready=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            Write-Host "[!] Skipping Windows cache save: .ninja_log not found."
+          }
+
+      - name: Save Build Cache (Ninja Targets)
+        if: ${{ always() && !(inputs.dry_run) && steps.win_cache_flag.outputs.cache_ready == 'true' && steps.restore_win_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.OF_SRC_DIR }}\out\Default\obj
+            ${{ env.OF_SRC_DIR }}\out\Default\gen
+            ${{ env.OF_SRC_DIR }}\out\Default\.ninja_log
+            ${{ env.OF_SRC_DIR }}\out\Default\.ninja_deps
+          key: buildcache-v3-${{ matrix.edition }}-win-x64-${{ github.run_id }}
 
   publish-github-release:
     name: Publish Official Release & Checksums
