@@ -345,6 +345,7 @@ jobs:
             printf "%s\n" \
               "is_official_build = false" \
               "is_debug = false" \
+              "dcheck_always_on = false" \
               "symbol_level = 0" \
               "blink_symbol_level = 0" \
               "v8_symbol_level = 0" \
@@ -369,6 +370,7 @@ jobs:
             printf "%s\n" \
               "is_official_build = false" \
               "is_debug = false" \
+              "dcheck_always_on = false" \
               "symbol_level = 0" \
               "blink_symbol_level = 0" \
               "v8_symbol_level = 0" \
@@ -956,6 +958,7 @@ jobs:
               "target_cpu = \"arm64\"" \
               "is_official_build = false" \
               "is_debug = false" \
+              "dcheck_always_on = false" \
               "symbol_level = 0" \
               "blink_symbol_level = 0" \
               "v8_symbol_level = 0" \
@@ -983,6 +986,7 @@ jobs:
               "target_cpu = \"arm64\"" \
               "is_official_build = false" \
               "is_debug = false" \
+              "dcheck_always_on = false" \
               "symbol_level = 0" \
               "blink_symbol_level = 0" \
               "v8_symbol_level = 0" \
@@ -1964,6 +1968,7 @@ jobs:
               'target_cpu = "x64"',
               "is_official_build = false",
               "is_debug = false",
+              "dcheck_always_on = false",
               "symbol_level = 0",
               "blink_symbol_level = 0",
               "v8_symbol_level = 0",
