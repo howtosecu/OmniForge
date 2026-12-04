@@ -1937,22 +1937,27 @@ jobs:
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw "Failed to hydrate Windows rc.exe" }
 
-          Write-Host "[+] Clamping installed toolchains to reproducible past epoch (2026-01-01T00:00:00Z)..."
+          Write-Host "[+] Clamping entire source, patch, and toolchain tree (Layer 0) to 2026-01-01T00:00:00Z..."
           @'
           import datetime, os
+          root_dir = os.environ["OF_SRC_DIR"]
           ts = datetime.datetime(2026, 1, 1, 0, 0, 0, tzinfo=datetime.timezone.utc).timestamp()
-          for d in ["third_party", "tools", "build", "buildtools"]:
-              if os.path.exists(d):
-                  for r, _, files in os.walk(d):
-                      for f in files:
-                          try:
-                              fp = os.path.join(r, f)
-                              if not os.path.islink(fp):
-                                  os.utime(fp, (ts, ts))
-                          except OSError:
-                              pass
-          print("[OK] Toolchain timestamps clamped to 2026-01-01T00:00:00Z")
+          clamped = 0
+          for r, dirs, files in os.walk(root_dir):
+              if r == root_dir:
+                  dirs[:] = [d for d in dirs if d != "out"]
+              for f in files:
+                  fp = os.path.join(r, f)
+                  if os.path.islink(fp):
+                      continue
+                  try:
+                      os.utime(fp, (ts, ts))
+                      clamped += 1
+                  except OSError:
+                      pass
+          print(f"[OK] Layer 0 source/patch/toolchain timestamps clamped to 2026-01-01T00:00:00Z ({clamped} files)")
           '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw "Layer 0 timestamp clamping failed" }
 
       - name: Restore Build Cache (Ninja Targets)
         id: restore_win_cache
@@ -2174,22 +2179,75 @@ jobs:
                   except OSError:
                       pass
 
+          ts_layer0 = datetime.datetime(2026, 1, 1, 0, 0, 0, tzinfo=datetime.timezone.utc).timestamp()
+          ts_layer1 = datetime.datetime(2026, 1, 2, 0, 0, 0, tzinfo=datetime.timezone.utc).timestamp()
+          ts_layer2 = datetime.datetime(2026, 1, 3, 0, 0, 0, tzinfo=datetime.timezone.utc).timestamp()
+
           if os.path.exists("third_party/node/check_version.js"):
               with open("third_party/node/check_version.js", "w", encoding="utf-8", newline="\n") as f:
                   f.write("process.exit(0);\n")
+              os.utime("third_party/node/check_version.js", (ts_layer0, ts_layer0))
 
-          # Layer 1 timestamp clamp for out/Default/gen (2026-01-02T00:00:00Z)
-          if os.path.exists("out/Default/gen"):
-              ts_gen = datetime.datetime(2026, 1, 2, 0, 0, 0, tzinfo=datetime.timezone.utc).timestamp()
-              for r, _, files in os.walk("out/Default/gen"):
+          # Clamp any freshly written/copied pre-gen headers in source tree to Layer 1 (2026-01-02T00:00:00Z)
+          for pregen_path in [
+              "third_party/perfetto/src/trace_processor/tables",
+              "third_party/perfetto/protos/perfetto/ipc",
+              "protos/perfetto/ipc",
+              "third_party/rust/serde_json_lenient/v0_2/wrapper/lib.rs.h",
+              "base/logging/rust_logger/lib.rs.h",
+              "third_party/webrtc/experiments/registered_field_trials.h",
+              "components/safe_browsing/core/common/proto",
+              "components/enterprise/common/proto",
+          ]:
+              if os.path.isfile(pregen_path) and not os.path.islink(pregen_path):
+                  try:
+                      if os.stat(pregen_path).st_mtime > ts_layer1:
+                          os.utime(pregen_path, (ts_layer1, ts_layer1))
+                  except OSError:
+                      pass
+              elif os.path.isdir(pregen_path):
+                  for fn in os.listdir(pregen_path):
+                      fp = os.path.join(pregen_path, fn)
+                      if os.path.isfile(fp) and not os.path.islink(fp) and fn.endswith(".h"):
+                          try:
+                              if os.stat(fp).st_mtime > ts_layer1:
+                                  os.utime(fp, (ts_layer1, ts_layer1))
+                          except OSError:
+                              pass
+
+          # Layer 1 (2026-01-02) for out/Default/gen and *.inputdeps; Layer 2 (>= 2026-01-03) for out/Default/obj
+          gen_clamped = 0
+          inputdeps_clamped = 0
+          obj_bumped = 0
+          out_default = os.path.normpath("out/Default")
+          gen_prefix = os.path.join(out_default, "gen") + os.sep
+          obj_prefix = os.path.join(out_default, "obj") + os.sep
+          if os.path.exists(out_default):
+              for r, _, files in os.walk(out_default):
+                  r_sep = os.path.normpath(r) + os.sep
+                  in_gen = r_sep.startswith(gen_prefix)
+                  in_obj = r_sep.startswith(obj_prefix)
                   for fn in files:
+                      fp = os.path.join(r, fn)
+                      if os.path.islink(fp):
+                          continue
                       try:
-                          fp = os.path.join(r, fn)
-                          if not os.path.islink(fp):
-                              os.utime(fp, (ts_gen, ts_gen))
+                          if fn.endswith(".inputdeps"):
+                              os.utime(fp, (ts_layer1, ts_layer1))
+                              inputdeps_clamped += 1
+                          elif in_gen:
+                              os.utime(fp, (ts_layer1, ts_layer1))
+                              gen_clamped += 1
+                          elif in_obj and os.stat(fp).st_mtime <= ts_layer1:
+                              os.utime(fp, (ts_layer2, ts_layer2))
+                              obj_bumped += 1
                       except OSError:
                           pass
-          print("[OK] Pre-gen headers resolved and Layer 1 gen timestamps clamped to 2026-01-02T00:00:00Z")
+
+          print(
+              f"[OK] Pre-gen headers resolved; Layer 1/2 epoch sync complete "
+              f"(gen={gen_clamped}, inputdeps={inputdeps_clamped}, obj_bumped={obj_bumped})"
+          )
 
           job_start_str = os.environ.get("OF_JOB_START_UTC", "")
           elapsed_min = 0.0
