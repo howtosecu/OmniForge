@@ -1773,6 +1773,24 @@ jobs:
                   ts = datetime.datetime(2026, 1, 1, 0, 0, 0, tzinfo=datetime.timezone.utc).timestamp()
                   os.utime(p, (ts, ts))
                   print("[OK] Stubbed disabled RLZ GN targets in rlz/BUILD.gn when !enable_rlz_support")
+
+          p = "build/config/compiler/BUILD.gn"
+          if os.path.exists(p):
+              with open(p, "r", encoding="utf-8") as f:
+                  lines_gn = f.readlines()
+              changed = False
+              out_lines = []
+              for ln in lines_gn:
+                  if not ln.lstrip().startswith("#") and '"/llvmlibthin"' in ln and '"/llvmlibempty"' not in ln:
+                      ln = ln.replace('"/llvmlibthin"', '"/llvmlibthin", "/llvmlibempty", "/ignore:emptyoutput"')
+                      changed = True
+                  out_lines.append(ln)
+              if changed:
+                  with open(p, "w", encoding="utf-8", newline="\n") as f:
+                      f.writelines(out_lines)
+                  ts = datetime.datetime(2026, 1, 1, 0, 0, 0, tzinfo=datetime.timezone.utc).timestamp()
+                  os.utime(p, (ts, ts))
+                  print("[OK] Added /llvmlibempty and /ignore:emptyoutput to Windows thin_archive arflags in build/config/compiler/BUILD.gn")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw "Neutralization script failed" }
 
