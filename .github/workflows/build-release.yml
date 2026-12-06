@@ -1440,16 +1440,36 @@ jobs:
           Remove-Item $GnZip, $GnTmp -Recurse -Force -ErrorAction SilentlyContinue
           & (Join-Path $env:OF_BIN_DIR "gn.exe") --version
 
-          Write-Host "[+] Installing gperf and winflexbison3 via Chocolatey..."
-          choco install gperf winflexbison3 -y --no-progress
-          if ($LASTEXITCODE -ne 0) { throw "Failed to install gperf/winflexbison3" }
-          # Always resolve the real gperf.exe binary under chocolatey\lib (never the ShimGen wrapper in chocolatey\bin)
+          Write-Host "[+] Installing gperf (Chocolatey with SourceForge GnuWin32 fallback)..."
           $GperfFound = Get-ChildItem -Path "C:\ProgramData\chocolatey\lib", "C:\Program Files (x86)\GnuWin32" -Recurse -Filter "gperf.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $GperfFound) {
-            throw "Real gperf.exe binary not found under C:\ProgramData\chocolatey\lib"
+            for ($Attempt = 1; $Attempt -le 3; $Attempt++) {
+              Write-Host "[+] Chocolatey install attempt $Attempt/3 for gperf..."
+              choco install gperf winflexbison3 -y --no-progress
+              $GperfFound = Get-ChildItem -Path "C:\ProgramData\chocolatey\lib", "C:\Program Files (x86)\GnuWin32" -Recurse -Filter "gperf.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($GperfFound) { break }
+              if ($Attempt -lt 3) {
+                Write-Host "[!] Chocolatey gperf install attempt $Attempt failed; retrying in 10s..."
+                Start-Sleep -Seconds 10
+              }
+            }
+          }
+          if (-not $GperfFound) {
+            Write-Host "[!] Chocolatey unavailable; falling back to GnuWin32 gperf-3.0.1-bin.zip from SourceForge..."
+            $GperfZip = Join-Path $env:OF_ROOT "gperf-win.zip"
+            $GperfTmp = Join-Path $env:OF_ROOT "gperf-tmp"
+            curl.exe -fSL --retry 5 --retry-all-errors --retry-delay 5 "https://sourceforge.net/projects/gnuwin32/files/gperf/3.0.1/gperf-3.0.1-bin.zip/download" -o $GperfZip
+            if ($LASTEXITCODE -ne 0) { throw "Failed to download GnuWin32 gperf fallback zip" }
+            Expand-Archive -Path $GperfZip -DestinationPath $GperfTmp -Force
+            $GperfFound = Get-ChildItem -Path $GperfTmp -Recurse -Filter "gperf.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $GperfFound) {
+              throw "gperf.exe not found in GnuWin32 fallback archive"
+            }
           }
           Write-Host "[+] Resolved real gperf.exe: $($GperfFound.FullName)"
           Copy-Item $GperfFound.FullName (Join-Path $env:OF_BIN_DIR "gperf.exe") -Force
+          if ($GperfZip -and (Test-Path $GperfZip)) { Remove-Item $GperfZip -Force -ErrorAction SilentlyContinue }
+          if ($GperfTmp -and (Test-Path $GperfTmp)) { Remove-Item $GperfTmp -Recurse -Force -ErrorAction SilentlyContinue }
           & (Join-Path $env:OF_BIN_DIR "gperf.exe") --version
           if ($LASTEXITCODE -ne 0) { throw "gperf.exe --version failed" }
 
