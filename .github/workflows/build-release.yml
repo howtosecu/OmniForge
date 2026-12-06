@@ -2005,6 +2005,23 @@ jobs:
           path: |
             ${{ env.OF_SRC_DIR }}\out\Default\obj
             ${{ env.OF_SRC_DIR }}\out\Default\gen
+            ${{ env.OF_SRC_DIR }}\out\Default\pyproto
+            ${{ env.OF_SRC_DIR }}\out\Default\resources
+            ${{ env.OF_SRC_DIR }}\out\Default\angledata
+            ${{ env.OF_SRC_DIR }}\out\Default\win_clang_x64*
+            ${{ env.OF_SRC_DIR }}\out\Default\*.exe
+            ${{ env.OF_SRC_DIR }}\out\Default\*.dll
+            ${{ env.OF_SRC_DIR }}\out\Default\*.lib
+            ${{ env.OF_SRC_DIR }}\out\Default\*.rlib
+            ${{ env.OF_SRC_DIR }}\out\Default\*.rmeta
+            ${{ env.OF_SRC_DIR }}\out\Default\*.dat
+            ${{ env.OF_SRC_DIR }}\out\Default\*.json
+            ${{ env.OF_SRC_DIR }}\out\Default\*.pak
+            ${{ env.OF_SRC_DIR }}\out\Default\*.bin
+            ${{ env.OF_SRC_DIR }}\out\Default\*.grd
+            ${{ env.OF_SRC_DIR }}\out\Default\*.js
+            !${{ env.OF_SRC_DIR }}\out\Default\chrome.exe
+            !${{ env.OF_SRC_DIR }}\out\Default\chrome.dll
             ${{ env.OF_SRC_DIR }}\out\Default\.ninja_log
             ${{ env.OF_SRC_DIR }}\out\Default\.ninja_deps
           key: buildcache-v3-${{ matrix.edition }}-win-x64-${{ github.run_id }}
@@ -2253,21 +2270,27 @@ jobs:
                           except OSError:
                               pass
 
-          # Layer 1 (2026-01-02) for out/Default/gen and *.inputdeps; Layer 2 (>= 2026-01-03) for out/Default/obj
+          # Layer 1 (2026-01-02) for out/Default/gen, host tools/outputs, and *.inputdeps; Layer 2 (>= 2026-01-03) for out/Default/obj
           gen_clamped = 0
           inputdeps_clamped = 0
+          tools_clamped = 0
           obj_bumped = 0
           out_default = os.path.normpath("out/Default")
           gen_prefix = os.path.join(out_default, "gen") + os.sep
           obj_prefix = os.path.join(out_default, "obj") + os.sep
+          ninja_meta = {"args.gn", "build.ninja", "build.ninja.d", "toolchain.ninja", ".ninja_log", ".ninja_deps"}
           if os.path.exists(out_default):
               for r, _, files in os.walk(out_default):
-                  r_sep = os.path.normpath(r) + os.sep
+                  r_norm = os.path.normpath(r)
+                  r_sep = r_norm + os.sep
                   in_gen = r_sep.startswith(gen_prefix)
                   in_obj = r_sep.startswith(obj_prefix)
+                  in_root = r_norm == out_default
                   for fn in files:
                       fp = os.path.join(r, fn)
                       if os.path.islink(fp):
+                          continue
+                      if in_root and fn in ninja_meta:
                           continue
                       try:
                           if fn.endswith(".inputdeps"):
@@ -2276,15 +2299,20 @@ jobs:
                           elif in_gen:
                               os.utime(fp, (ts_layer1, ts_layer1))
                               gen_clamped += 1
-                          elif in_obj and os.stat(fp).st_mtime <= ts_layer1:
-                              os.utime(fp, (ts_layer2, ts_layer2))
-                              obj_bumped += 1
+                          elif in_obj:
+                              if os.stat(fp).st_mtime <= ts_layer1:
+                                  os.utime(fp, (ts_layer2, ts_layer2))
+                                  obj_bumped += 1
+                          else:
+                              if os.stat(fp).st_mtime > ts_layer1:
+                                  os.utime(fp, (ts_layer1, ts_layer1))
+                                  tools_clamped += 1
                       except OSError:
                           pass
 
           print(
               f"[OK] Pre-gen headers resolved; Layer 1/2 epoch sync complete "
-              f"(gen={gen_clamped}, inputdeps={inputdeps_clamped}, obj_bumped={obj_bumped})"
+              f"(gen={gen_clamped}, inputdeps={inputdeps_clamped}, tools={tools_clamped}, obj_bumped={obj_bumped})"
           )
 
           job_start_str = os.environ.get("OF_JOB_START_UTC", "")
@@ -2461,6 +2489,23 @@ jobs:
           path: |
             ${{ env.OF_SRC_DIR }}\out\Default\obj
             ${{ env.OF_SRC_DIR }}\out\Default\gen
+            ${{ env.OF_SRC_DIR }}\out\Default\pyproto
+            ${{ env.OF_SRC_DIR }}\out\Default\resources
+            ${{ env.OF_SRC_DIR }}\out\Default\angledata
+            ${{ env.OF_SRC_DIR }}\out\Default\win_clang_x64*
+            ${{ env.OF_SRC_DIR }}\out\Default\*.exe
+            ${{ env.OF_SRC_DIR }}\out\Default\*.dll
+            ${{ env.OF_SRC_DIR }}\out\Default\*.lib
+            ${{ env.OF_SRC_DIR }}\out\Default\*.rlib
+            ${{ env.OF_SRC_DIR }}\out\Default\*.rmeta
+            ${{ env.OF_SRC_DIR }}\out\Default\*.dat
+            ${{ env.OF_SRC_DIR }}\out\Default\*.json
+            ${{ env.OF_SRC_DIR }}\out\Default\*.pak
+            ${{ env.OF_SRC_DIR }}\out\Default\*.bin
+            ${{ env.OF_SRC_DIR }}\out\Default\*.grd
+            ${{ env.OF_SRC_DIR }}\out\Default\*.js
+            !${{ env.OF_SRC_DIR }}\out\Default\chrome.exe
+            !${{ env.OF_SRC_DIR }}\out\Default\chrome.dll
             ${{ env.OF_SRC_DIR }}\out\Default\.ninja_log
             ${{ env.OF_SRC_DIR }}\out\Default\.ninja_deps
           key: buildcache-v3-${{ matrix.edition }}-win-x64-${{ github.run_id }}
