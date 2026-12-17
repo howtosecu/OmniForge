@@ -2270,10 +2270,11 @@ jobs:
                           except OSError:
                               pass
 
-          # Unify all non-meta artifacts in out/Default (obj, gen, host tools, DLLs, .inputdeps) to (now - 1s)
-          # so host_tool.obj == host_tool.exe == gen/* == target.obj >= Windows SDK > Layer 1 > Layer 0.
-          ts_out_ns = (int(datetime.datetime.now(datetime.timezone.utc).timestamp()) - 1) * 1_000_000_000
-          synced_count = 0
+          # Preserve restored out/Default archived mtimes so .ninja_log restat recorded mtimes
+          # and build.ninja.stamp stay consistent. Only bump non-meta files whose mtime <= ts_layer0
+          # up to Layer 2 (2026-01-03T00:00:00Z) so they remain newer than Layer 0/1 sources.
+          bumped_stale = 0
+          preserved_count = 0
           meta_skipped = 0
           out_default = os.path.normpath("out/Default")
           ninja_meta = {
@@ -2297,14 +2298,17 @@ jobs:
                           meta_skipped += 1
                           continue
                       try:
-                          os.utime(fp, ns=(ts_out_ns, ts_out_ns))
-                          synced_count += 1
+                          if os.stat(fp).st_mtime <= ts_layer0:
+                              os.utime(fp, (ts_layer2, ts_layer2))
+                              bumped_stale += 1
+                          else:
+                              preserved_count += 1
                       except OSError:
                           pass
 
           print(
-              f"[OK] Pre-gen headers resolved; out/Default unified epoch sync complete "
-              f"(synced={synced_count}, skipped_meta={meta_skipped})"
+              f"[OK] Pre-gen headers resolved; out/Default timestamp check complete "
+              f"(preserved={preserved_count}, bumped_stale={bumped_stale}, skipped_meta={meta_skipped})"
           )
 
           job_start_str = os.environ.get("OF_JOB_START_UTC", "")
