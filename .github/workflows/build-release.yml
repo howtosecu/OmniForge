@@ -2008,9 +2008,11 @@ jobs:
             ${{ env.OF_SRC_DIR }}\out\Default\pyproto
             ${{ env.OF_SRC_DIR }}\out\Default\resources
             ${{ env.OF_SRC_DIR }}\out\Default\angledata
+            ${{ env.OF_SRC_DIR }}\out\Default\local_rustc_sysroot
             ${{ env.OF_SRC_DIR }}\out\Default\win_clang_x64*
             ${{ env.OF_SRC_DIR }}\out\Default\*.exe
             ${{ env.OF_SRC_DIR }}\out\Default\*.dll
+            ${{ env.OF_SRC_DIR }}\out\Default\*.pdb
             ${{ env.OF_SRC_DIR }}\out\Default\*.lib
             ${{ env.OF_SRC_DIR }}\out\Default\*.rlib
             ${{ env.OF_SRC_DIR }}\out\Default\*.rmeta
@@ -2022,6 +2024,8 @@ jobs:
             ${{ env.OF_SRC_DIR }}\out\Default\*.js
             !${{ env.OF_SRC_DIR }}\out\Default\chrome.exe
             !${{ env.OF_SRC_DIR }}\out\Default\chrome.dll
+            !${{ env.OF_SRC_DIR }}\out\Default\chrome.exe.pdb
+            !${{ env.OF_SRC_DIR }}\out\Default\chrome.dll.pdb
             ${{ env.OF_SRC_DIR }}\out\Default\.ninja_log
             ${{ env.OF_SRC_DIR }}\out\Default\.ninja_deps
           key: buildcache-v3-${{ matrix.edition }}-win-x64-${{ github.run_id }}
@@ -2488,9 +2492,11 @@ jobs:
             ${{ env.OF_SRC_DIR }}\out\Default\pyproto
             ${{ env.OF_SRC_DIR }}\out\Default\resources
             ${{ env.OF_SRC_DIR }}\out\Default\angledata
+            ${{ env.OF_SRC_DIR }}\out\Default\local_rustc_sysroot
             ${{ env.OF_SRC_DIR }}\out\Default\win_clang_x64*
             ${{ env.OF_SRC_DIR }}\out\Default\*.exe
             ${{ env.OF_SRC_DIR }}\out\Default\*.dll
+            ${{ env.OF_SRC_DIR }}\out\Default\*.pdb
             ${{ env.OF_SRC_DIR }}\out\Default\*.lib
             ${{ env.OF_SRC_DIR }}\out\Default\*.rlib
             ${{ env.OF_SRC_DIR }}\out\Default\*.rmeta
@@ -2502,6 +2508,8 @@ jobs:
             ${{ env.OF_SRC_DIR }}\out\Default\*.js
             !${{ env.OF_SRC_DIR }}\out\Default\chrome.exe
             !${{ env.OF_SRC_DIR }}\out\Default\chrome.dll
+            !${{ env.OF_SRC_DIR }}\out\Default\chrome.exe.pdb
+            !${{ env.OF_SRC_DIR }}\out\Default\chrome.dll.pdb
             ${{ env.OF_SRC_DIR }}\out\Default\.ninja_log
             ${{ env.OF_SRC_DIR }}\out\Default\.ninja_deps
           key: buildcache-v3-${{ matrix.edition }}-win-x64-${{ github.run_id }}
