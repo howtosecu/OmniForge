@@ -8,6 +8,7 @@ import json
 import sys
 import re
 import os
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -28,6 +29,7 @@ def main():
         sys.exit(1)
 
     probe_path: Path | None = None
+    udd_dir: str | None = None
     try:
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".html", delete=False, encoding="utf-8"
@@ -35,22 +37,29 @@ def main():
             f.write(HTML_PROBE)
             probe_path = Path(f.name)
 
+        udd_dir = tempfile.mkdtemp(prefix="of_stealth_")
         probe_uri = probe_path.resolve().as_uri()
         cmd = [
             binary,
             "--no-sandbox",
             "--headless=new",
             "--disable-gpu",
+            "--disable-gpu-sandbox",
+            "--no-first-run",
+            "--no-default-browser-check",
+            f"--user-data-dir={udd_dir}",
             "--fingerprint-platform=win",
             "--fingerprint-hardware-concurrency=16",
             "--dump-dom",
             probe_uri,
         ]
 
-        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
     finally:
         if probe_path is not None:
             probe_path.unlink(missing_ok=True)
+        if udd_dir is not None:
+            shutil.rmtree(udd_dir, ignore_errors=True)
     match = re.search(r'(\{.*\})', res.stdout)
     if not match:
         print("[-] Failed to find probe JSON in DOM output!")
