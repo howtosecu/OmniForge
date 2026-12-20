@@ -160,7 +160,6 @@ jobs:
         run: |
           cd engine-src
           python3 ../core-whitelist/utils/prune_binaries.py . ../core-whitelist/pruning.list
-          python3 ../core-whitelist/utils/domain_substitution.py apply -r ../core-whitelist/domain_regex.list -f ../core-whitelist/domain_substitution.list -c ../domsubcache.tar.gz .
 
       - name: Apply Core Runtime Patches (${{ matrix.edition }})
         run: |
@@ -177,6 +176,10 @@ jobs:
             echo "[+] Configuring Agentic Stealth Edition (Applying full 124 patches including C++ fingerprint)..."
           fi
           python3 ../core-whitelist/utils/patches.py apply --continue-on-fail . ../core-whitelist/patches
+          if [ "${{ matrix.edition }}" != "phantom" ]; then
+            echo "[+] Applying domain substitution (canonical post-patch order)..."
+            python3 ../core-whitelist/utils/domain_substitution.py apply -r ../core-whitelist/domain_regex.list -f ../core-whitelist/domain_substitution.list -c ../domsubcache.tar.gz .
+          fi
           python3 -c "
           import os
           path = 'chrome/common/google_url_loader_throttle.cc'
@@ -692,7 +695,6 @@ jobs:
         run: |
           cd engine-src
           python3 ../core-whitelist/utils/prune_binaries.py . ../core-whitelist/pruning.list
-          python3 ../core-whitelist/utils/domain_substitution.py apply -r ../core-whitelist/domain_regex.list -f ../core-whitelist/domain_substitution.list -c ../domsubcache.tar.gz .
 
       - name: Apply Core Runtime Patches (${{ matrix.edition }})
         run: |
@@ -709,6 +711,10 @@ jobs:
             echo "[+] Configuring Agentic Stealth Edition (Applying full 124 patches including C++ fingerprint)..."
           fi
           python3 ../core-whitelist/utils/patches.py apply --continue-on-fail . ../core-whitelist/patches
+          if [ "${{ matrix.edition }}" != "phantom" ]; then
+            echo "[+] Applying domain substitution (canonical post-patch order)..."
+            python3 ../core-whitelist/utils/domain_substitution.py apply -r ../core-whitelist/domain_regex.list -f ../core-whitelist/domain_substitution.list -c ../domsubcache.tar.gz .
+          fi
           python3 -c "
           import os
           path = 'chrome/common/google_url_loader_throttle.cc'
@@ -1008,7 +1014,9 @@ jobs:
           fi
           mkdir -p buildtools/mac
           ln -sf /tmp/gn_bin/gn buildtools/mac/gn 2>/dev/null || true
-          gn gen out/Default
+          HOST_PY="$(command -v python3)"
+          echo "[+] Using GN script executable: ${HOST_PY}"
+          gn gen out/Default --script-executable="${HOST_PY}"
 
       - name: Compile OmniForge Binary (Ninja)
         if: ${{ !(inputs.dry_run) }}
@@ -1652,8 +1660,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Failed to adapt pruning rules for Windows" }
           python "$Whitelist\utils\prune_binaries.py" . "$Whitelist\pruning.list"
           if ($LASTEXITCODE -ne 0) { throw "prune_binaries.py failed" }
-          python "$Whitelist\utils\domain_substitution.py" apply -r "$Whitelist\domain_regex.list" -f "$Whitelist\domain_substitution.list" -c "$DomCache" .
-          if ($LASTEXITCODE -ne 0) { throw "domain_substitution.py failed" }
 
       - name: Apply Core Runtime Patches (${{ matrix.edition }})
         run: |
@@ -1688,6 +1694,12 @@ jobs:
           $Whitelist = Join-Path $env:GITHUB_WORKSPACE "core-whitelist"
           python "$Whitelist\utils\patches.py" apply --continue-on-fail . "$Whitelist\patches"
           if ($LASTEXITCODE -ne 0) { throw "patches.py failed" }
+          if ("${{ matrix.edition }}" -ne "phantom") {
+            Write-Host "[+] Applying domain substitution (canonical post-patch order)..."
+            $DomCache = Join-Path $env:OF_ROOT "domsubcache.tar.gz"
+            python "$Whitelist\utils\domain_substitution.py" apply -r "$Whitelist\domain_regex.list" -f "$Whitelist\domain_substitution.list" -c "$DomCache" .
+            if ($LASTEXITCODE -ne 0) { throw "domain_substitution.py failed" }
+          }
 
           @'
           import datetime, glob, os, re
@@ -2080,7 +2092,9 @@ jobs:
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw "Failed to write args.gn" }
 
-          & "buildtools\win\gn.exe" gen out/Default
+          $HostPy = (Get-Command python).Source
+          Write-Host "[+] Using GN script executable: $HostPy"
+          & "buildtools\win\gn.exe" gen out/Default "--script-executable=$HostPy"
           if ($LASTEXITCODE -ne 0) { throw "gn gen out/Default failed with exit code $LASTEXITCODE" }
 
       - name: Compile OmniForge Binary (Ninja)
