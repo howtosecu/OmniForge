@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Chromium Base Version (e.g. 148.0.7778.215)"
+        description: "Chromium Base Version (e.g. 159.0.8154.112)"
         required: true
-        default: "148.0.7778.215"
+        default: "159.0.8154.112"
       release_tag:
         description: "Release Tag Version (e.g. v1.0.0)"
         required: true
@@ -95,7 +95,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ secrets.CORE_REPO }}
-          ref: ${{ secrets.CORE_REF || 'main' }}
+          ref: ${{ secrets.CORE_REF || 'm159-rebase' }}
           token: ${{ secrets.CORE_TOKEN }}
           persist-credentials: false
           sparse-checkout: |
@@ -145,7 +145,7 @@ jobs:
 
       - name: Download Engine Source Tarball
         run: |
-          VERSION="${{ inputs.version || '148.0.7778.215' }}"
+          VERSION="${{ inputs.version || '159.0.8154.112' }}"
           echo "Downloading engine source tarball v${VERSION}..."
           mkdir -p engine-src
           URL="https://commondatastorage.googleapis.com/chromium-browser-official/chromium-${VERSION}.tar.xz"
@@ -331,9 +331,9 @@ jobs:
             engine-src/out/Default/gen
             engine-src/out/Default/.ninja_log
             engine-src/out/Default/.ninja_deps
-          key: buildcache-v2-${{ matrix.edition }}-linux-x64-${{ github.run_id }}
+          key: buildcache-v4-${{ matrix.edition }}-linux-x64-${{ github.run_id }}
           restore-keys: |
-            buildcache-v2-${{ matrix.edition }}-linux-x64-
+            buildcache-v4-${{ matrix.edition }}-linux-x64-
             ccache-v2-${{ matrix.edition }}-linux-x64-
 
       - name: Configure GN Compilation Arguments
@@ -593,7 +593,7 @@ jobs:
       - name: Package Linux Binary Artifact
         if: ${{ !(inputs.dry_run) && hashFiles('engine-src/out/Default/chrome') != '' }}
         run: |
-          VERSION="${{ inputs.version || '148.0.7778.215' }}"
+          VERSION="${{ inputs.version || '159.0.8154.112' }}"
           EDITION="${{ matrix.edition }}"
           PKG_NAME="omniforge-${EDITION}-${VERSION}-linux-x86_64"
           mkdir -p package/${PKG_NAME}
@@ -633,7 +633,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ secrets.CORE_REPO }}
-          ref: ${{ secrets.CORE_REF || 'main' }}
+          ref: ${{ secrets.CORE_REF || 'm159-rebase' }}
           token: ${{ secrets.CORE_TOKEN }}
           persist-credentials: false
           sparse-checkout: |
@@ -673,7 +673,7 @@ jobs:
 
       - name: Download Engine Source Tarball
         run: |
-          VERSION="${{ inputs.version || '148.0.7778.215' }}"
+          VERSION="${{ inputs.version || '159.0.8154.112' }}"
           echo "Downloading engine source tarball v${VERSION}..."
           mkdir -p engine-src
           URL="https://commondatastorage.googleapis.com/chromium-browser-official/chromium-${VERSION}.tar.xz"
@@ -942,9 +942,9 @@ jobs:
             engine-src/out/Default/gen
             engine-src/out/Default/.ninja_log
             engine-src/out/Default/.ninja_deps
-          key: buildcache-v2-${{ matrix.edition }}-macarm-${{ github.run_id }}
+          key: buildcache-v4-${{ matrix.edition }}-macarm-${{ github.run_id }}
           restore-keys: |
-            buildcache-v2-${{ matrix.edition }}-macarm-
+            buildcache-v4-${{ matrix.edition }}-macarm-
             ccache-v2-${{ matrix.edition }}-macarm-
 
       - name: Configure GN Compilation Arguments (macOS ARM64)
@@ -1193,7 +1193,7 @@ jobs:
       - name: Package macOS Binary Artifact
         if: ${{ !(inputs.dry_run) && (hashFiles('engine-src/out/Default/chrome') != '' || hashFiles('engine-src/out/Default/Chromium.app/**') != '') }}
         run: |
-          VERSION="${{ inputs.version || '148.0.7778.215' }}"
+          VERSION="${{ inputs.version || '159.0.8154.112' }}"
           EDITION="${{ matrix.edition }}"
           PKG_NAME="omniforge-${EDITION}-${VERSION}-darwin-arm64"
           mkdir -p package/${PKG_NAME}
@@ -1326,7 +1326,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ secrets.CORE_REPO }}
-          ref: ${{ secrets.CORE_REF || 'main' }}
+          ref: ${{ secrets.CORE_REF || 'm159-rebase' }}
           token: ${{ secrets.CORE_TOKEN }}
           persist-credentials: false
           sparse-checkout: |
@@ -1475,7 +1475,7 @@ jobs:
 
       - name: Download Engine Source Tarball
         run: |
-          $Version = "${{ inputs.version || '148.0.7778.215' }}"
+          $Version = "${{ inputs.version || '159.0.8154.112' }}"
           Write-Host "Downloading engine source tarball v$Version..."
           $Tarball = Join-Path $env:OF_ROOT "engine.tar.xz"
           $Url = "https://commondatastorage.googleapis.com/chromium-browser-official/chromium-$Version.tar.xz"
@@ -2028,9 +2028,9 @@ jobs:
             !${{ env.OF_SRC_DIR }}\out\Default\chrome.dll.pdb
             ${{ env.OF_SRC_DIR }}\out\Default\.ninja_log
             ${{ env.OF_SRC_DIR }}\out\Default\.ninja_deps
-          key: buildcache-v3-${{ matrix.edition }}-win-x64-${{ github.run_id }}
+          key: buildcache-v4-${{ matrix.edition }}-win-x64-${{ github.run_id }}
           restore-keys: |
-            buildcache-v3-${{ matrix.edition }}-win-x64-
+            buildcache-v4-${{ matrix.edition }}-win-x64-
 
       - name: Configure GN Compilation Arguments (Windows x64)
         run: |
@@ -2469,7 +2469,7 @@ jobs:
         if: ${{ !(inputs.dry_run) && steps.compile_win.outputs.chrome_exists == 'true' }}
         run: |
           Set-Location $env:GITHUB_WORKSPACE
-          $Version = "${{ inputs.version || '148.0.7778.215' }}"
+          $Version = "${{ inputs.version || '159.0.8154.112' }}"
           $Edition = "${{ matrix.edition }}"
           $PkgName = "omniforge-$Edition-$Version-windows-x86_64"
           $PkgDir = Join-Path $env:GITHUB_WORKSPACE "package\$PkgName"
@@ -2552,7 +2552,7 @@ jobs:
             !${{ env.OF_SRC_DIR }}\out\Default\chrome.dll.pdb
             ${{ env.OF_SRC_DIR }}\out\Default\.ninja_log
             ${{ env.OF_SRC_DIR }}\out\Default\.ninja_deps
-          key: buildcache-v3-${{ matrix.edition }}-win-x64-${{ github.run_id }}
+          key: buildcache-v4-${{ matrix.edition }}-win-x64-${{ github.run_id }}
 
   publish-github-release:
     name: Publish Official Release & Checksums
