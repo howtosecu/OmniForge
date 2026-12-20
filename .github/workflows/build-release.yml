@@ -362,7 +362,7 @@ jobs:
               "cc_wrapper = \"ccache\"" \
               "use_libcxx_modules = false" \
               "use_clang_modules = false" \
-              "enable_nacl = false" \
+              "use_unified_system_module = false" \
               "enable_remoting = false" \
               "enable_reporting = false" \
               "enable_service_discovery = false" \
@@ -384,7 +384,7 @@ jobs:
               "cc_wrapper = \"ccache\"" \
               "use_libcxx_modules = false" \
               "use_clang_modules = false" \
-              "enable_nacl = false" \
+              "use_unified_system_module = false" \
               "enable_remoting = false" \
               "enable_reporting = false" \
               "enable_service_discovery = false" \
@@ -978,8 +978,8 @@ jobs:
               "cc_wrapper = \"ccache\"" \
               "use_libcxx_modules = false" \
               "use_clang_modules = false" \
+              "use_unified_system_module = false" \
               "enable_widevine = true" \
-              "enable_nacl = false" \
               "enable_remoting = false" \
               "enable_reporting = false" \
               "enable_service_discovery = false" \
@@ -1003,9 +1003,9 @@ jobs:
               "cc_wrapper = \"ccache\"" \
               "use_libcxx_modules = false" \
               "use_clang_modules = false" \
+              "use_unified_system_module = false" \
               "enable_widevine = true" \
               "treat_warnings_as_errors = false" \
-              "enable_nacl = false" \
               "enable_remoting = false" \
               "enable_reporting = false" \
               "enable_service_discovery = false" \
@@ -2079,7 +2079,6 @@ jobs:
               "use_libcxx_modules = false",
               "use_clang_modules = false",
               "enable_precompiled_headers = false",
-              "enable_nacl = false",
               "enable_remoting = false",
               "enable_reporting = false",
               "enable_service_discovery = false",
@@ -2091,6 +2090,26 @@ jobs:
           print("[OK] Wrote out/Default/args.gn")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw "Failed to write args.gn" }
+
+          @'
+          import os, re
+          sdk_root = os.path.join(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), "Windows Kits", "10", "Include")
+          installed = sorted([d for d in os.listdir(sdk_root) if re.match(r"^10\.0\.\d+\.0$", d)], reverse=True)
+          print("[+] Installed Windows SDKs:", installed)
+          for rel in ["build/vs_toolchain.py", "build/toolchain/win/setup_toolchain.py"]:
+              if not os.path.exists(rel):
+                  continue
+              with open(rel, "r", encoding="utf-8") as f:
+                  s = f.read()
+              m = re.search(r"SDK_VERSION\s*=\s*'([^']+)'", s)
+              if m and m.group(1) not in installed and installed:
+                  old_v, new_v = m.group(1), installed[0]
+                  s2 = s.replace(f"SDK_VERSION = '{old_v}'", f"SDK_VERSION = '{new_v}'")
+                  with open(rel, "w", encoding="utf-8", newline="\n") as f:
+                      f.write(s2)
+                  print(f"[+] Aligned {rel} SDK_VERSION: {old_v} -> {new_v} (runner SDK)")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw "Failed to align Windows SDK_VERSION" }
 
           $HostPy = (Get-Command python).Source
           Write-Host "[+] Using GN script executable: $HostPy"
