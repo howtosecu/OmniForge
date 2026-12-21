@@ -1005,27 +1005,30 @@ jobs:
           echo "[+] Deploying wrapper shim for host python3 into third_party/cpython3/host/bin/python3..."
           mkdir -p third_party/cpython3/host/bin
           rm -f third_party/cpython3/host/bin/python3
-          ln -sf "$(command -v python3)" third_party/cpython3/host/bin/python3
-          ./third_party/cpython3/host/bin/python3 --version
+          HOST_PY3="$(command -v python3)"
+          printf '#!/usr/bin/env bash\nexec "%s" "$@"\n' "$HOST_PY3" > third_party/cpython3/host/bin/python3
+          chmod +x third_party/cpython3/host/bin/python3
+          ./third_party/cpython3/host/bin/python3 -c "import plistlib, binascii; print('[OK] cpython3 shim stdlib OK')"
 
-          echo "[+] Patching v8/tools/metagen/metagen.py to pass --script-executable to gn desc..."
-          python3 -c "
-          import os, sys, json, py_compile
-          p = 'v8/tools/metagen/metagen.py'
-          if os.path.exists(p):
-              with open(p, 'r', encoding='utf-8') as f:
-                  c = f.read()
-              flag = json.dumps('--script-executable=' + sys.executable)
-              if '--script-executable' not in c:
-                  if \"'desc',\" in c:
-                      c = c.replace(\"'desc',\", \"'desc', \" + flag + \",\", 1)
-                  elif '\"desc\",' in c:
-                      c = c.replace('\"desc\",', '\"desc\", ' + flag + ',', 1)
-                  with open(p, 'w', encoding='utf-8') as f:
-                      f.write(c)
-                  py_compile.compile(p, doraise=True)
-                  print('[OK] Patched v8/tools/metagen/metagen.py with ' + flag)
-          "
+          echo "[+] Patching v8/tools/metagen/compile_flags.py to pass --script-executable to gn desc..."
+          python3 -c '
+          import os, py_compile
+          p = os.path.join("v8", "tools", "metagen", "compile_flags.py")
+          assert os.path.exists(p), f"Missing {p}"
+          with open(p, "r", encoding="utf-8") as f:
+              c = f.read()
+          if "--script-executable" not in c:
+              old = "gn, \"desc\", \"-q\", \"--root=\" + source_root, tmp_dir, target_label,"
+              new = "gn, \"desc\", \"-q\", \"--script-executable=\" + sys.executable, \"--root=\" + source_root, tmp_dir, target_label,"
+              assert old in c, f"Expected gn desc line not found in {p}"
+              c = c.replace(old, new, 1)
+              with open(p, "w", encoding="utf-8", newline="\n") as f:
+                  f.write(c)
+          with open(p, "r", encoding="utf-8") as f:
+              assert "--script-executable" in f.read(), f"--script-executable missing from {p}"
+          py_compile.compile(p, doraise=True)
+          print(f"[OK] Verified {p} passes --script-executable to gn desc")
+          '
 
           echo "[+] Clamping installed toolchains and binaries to reproducible past epoch..."
           if command -v gtouch &>/dev/null; then
@@ -2149,29 +2152,30 @@ jobs:
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw "Failed to hydrate Windows rc.exe" }
 
-          Write-Host "[+] Shimming third_party\cpython3\host\bin\python3 and patching v8/tools/metagen/metagen.py..."
+          Write-Host "[+] Shimming third_party\cpython3\host\bin\python3 and patching v8/tools/metagen/compile_flags.py..."
           @'
-          import json, os, py_compile, shutil, sys
+          import os, py_compile, shutil, sys
           bin_dir = os.path.join("third_party", "cpython3", "host", "bin")
           os.makedirs(bin_dir, exist_ok=True)
           shutil.copy2(sys.executable, os.path.join(bin_dir, "python3.exe"))
           print(f"[OK] Shimmed {bin_dir}\\python3.exe -> {sys.executable}")
-          p = os.path.join("v8", "tools", "metagen", "metagen.py")
-          if os.path.exists(p):
-              with open(p, "r", encoding="utf-8") as f:
-                  c = f.read()
-              flag = json.dumps("--script-executable=" + sys.executable)
-              if "--script-executable" not in c:
-                  if "'desc'," in c:
-                      c = c.replace("'desc',", f"'desc', {flag},", 1)
-                  elif '"desc",' in c:
-                      c = c.replace('"desc",', f'"desc", {flag},', 1)
-                  with open(p, "w", encoding="utf-8", newline="\n") as f:
-                      f.write(c)
-                  py_compile.compile(p, doraise=True)
-                  print(f"[OK] Patched v8/tools/metagen/metagen.py with {flag}")
+          p = os.path.join("v8", "tools", "metagen", "compile_flags.py")
+          assert os.path.exists(p), f"Missing {p}"
+          with open(p, "r", encoding="utf-8") as f:
+              c = f.read()
+          if "--script-executable" not in c:
+              old = 'gn, "desc", "-q", "--root=" + source_root, tmp_dir, target_label,'
+              new = 'gn, "desc", "-q", "--script-executable=" + sys.executable, "--root=" + source_root, tmp_dir, target_label,'
+              assert old in c, f"Expected gn desc line not found in {p}"
+              c = c.replace(old, new, 1)
+              with open(p, "w", encoding="utf-8", newline="\n") as f:
+                  f.write(c)
+          with open(p, "r", encoding="utf-8") as f:
+              assert "--script-executable" in f.read(), f"--script-executable missing from {p}"
+          py_compile.compile(p, doraise=True)
+          print(f"[OK] Verified {p} passes --script-executable to gn desc")
           '@ | python -
-          if ($LASTEXITCODE -ne 0) { throw "Failed to shim cpython3 / patch metagen.py" }
+          if ($LASTEXITCODE -ne 0) { throw "Failed to shim cpython3 / patch compile_flags.py" }
 
           Write-Host "[+] Clamping entire source, patch, and toolchain tree (Layer 0) to 2026-01-01T00:00:00Z..."
           @'
