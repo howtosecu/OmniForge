@@ -213,13 +213,203 @@ def patch_ca_renderer_layer_tree(root: str) -> int:
                 count += 1
     return count
 
+AX_MAC26_COMPAT = r"""
+// OmniForge macOS 15 SDK compatibility for macOS 26 Accessibility constants.
+#if !defined(__MAC_26_0) || __MAC_OS_X_VERSION_MAX_ALLOWED < __MAC_26_0
+#ifndef kAXApplicationAlertSubrole
+#define kAXApplicationAlertSubrole CFSTR("AXApplicationAlert")
+#endif
+#ifndef kAXApplicationAlertDialogSubrole
+#define kAXApplicationAlertDialogSubrole CFSTR("AXApplicationAlertDialog")
+#endif
+#ifndef kAXApplicationDialogSubrole
+#define kAXApplicationDialogSubrole CFSTR("AXApplicationDialog")
+#endif
+#ifndef kAXApplicationGroupSubrole
+#define kAXApplicationGroupSubrole CFSTR("AXApplicationGroup")
+#endif
+#ifndef kAXApplicationLogSubrole
+#define kAXApplicationLogSubrole CFSTR("AXApplicationLog")
+#endif
+#ifndef kAXApplicationMarqueeSubrole
+#define kAXApplicationMarqueeSubrole CFSTR("AXApplicationMarquee")
+#endif
+#ifndef kAXApplicationStatusSubrole
+#define kAXApplicationStatusSubrole CFSTR("AXApplicationStatus")
+#endif
+#ifndef kAXApplicationTimerSubrole
+#define kAXApplicationTimerSubrole CFSTR("AXApplicationTimer")
+#endif
+#ifndef kAXCodeStyleGroupSubrole
+#define kAXCodeStyleGroupSubrole CFSTR("AXCodeStyleGroup")
+#endif
+#ifndef kAXDefinitionSubrole
+#define kAXDefinitionSubrole CFSTR("AXDefinition")
+#endif
+#ifndef kAXDeleteStyleGroupSubrole
+#define kAXDeleteStyleGroupSubrole CFSTR("AXDeleteStyleGroup")
+#endif
+#ifndef kAXDocumentArticleSubrole
+#define kAXDocumentArticleSubrole CFSTR("AXDocumentArticle")
+#endif
+#ifndef kAXDocumentMathSubrole
+#define kAXDocumentMathSubrole CFSTR("AXDocumentMath")
+#endif
+#ifndef kAXDocumentNoteSubrole
+#define kAXDocumentNoteSubrole CFSTR("AXDocumentNote")
+#endif
+#ifndef kAXEmptyGroupSubrole
+#define kAXEmptyGroupSubrole CFSTR("AXEmptyGroup")
+#endif
+#ifndef kAXFieldsetSubrole
+#define kAXFieldsetSubrole CFSTR("AXFieldset")
+#endif
+#ifndef kAXInsertStyleGroupSubrole
+#define kAXInsertStyleGroupSubrole CFSTR("AXInsertStyleGroup")
+#endif
+#ifndef kAXLandmarkBannerSubrole
+#define kAXLandmarkBannerSubrole CFSTR("AXLandmarkBanner")
+#endif
+#ifndef kAXLandmarkComplementarySubrole
+#define kAXLandmarkComplementarySubrole CFSTR("AXLandmarkComplementary")
+#endif
+#ifndef kAXLandmarkContentInfoSubrole
+#define kAXLandmarkContentInfoSubrole CFSTR("AXLandmarkContentInfo")
+#endif
+#ifndef kAXLandmarkMainSubrole
+#define kAXLandmarkMainSubrole CFSTR("AXLandmarkMain")
+#endif
+#ifndef kAXLandmarkNavigationSubrole
+#define kAXLandmarkNavigationSubrole CFSTR("AXLandmarkNavigation")
+#endif
+#ifndef kAXLandmarkRegionSubrole
+#define kAXLandmarkRegionSubrole CFSTR("AXLandmarkRegion")
+#endif
+#ifndef kAXLandmarkSearchSubrole
+#define kAXLandmarkSearchSubrole CFSTR("AXLandmarkSearch")
+#endif
+#ifndef kAXMeterSubrole
+#define kAXMeterSubrole CFSTR("AXMeter")
+#endif
+#ifndef kAXSubscriptStyleGroupSubrole
+#define kAXSubscriptStyleGroupSubrole CFSTR("AXSubscriptStyleGroup")
+#endif
+#ifndef kAXSuperscriptStyleGroupSubrole
+#define kAXSuperscriptStyleGroupSubrole CFSTR("AXSuperscriptStyleGroup")
+#endif
+#ifndef kAXSwitchSubrole
+#define kAXSwitchSubrole CFSTR("AXSwitch")
+#endif
+#ifndef kAXTabPanelSubrole
+#define kAXTabPanelSubrole CFSTR("AXTabPanel")
+#endif
+#ifndef kAXTermSubrole
+#define kAXTermSubrole CFSTR("AXTerm")
+#endif
+#ifndef kAXTimeGroupSubrole
+#define kAXTimeGroupSubrole CFSTR("AXTimeGroup")
+#endif
+#ifndef kAXUserInterfaceTooltipSubrole
+#define kAXUserInterfaceTooltipSubrole CFSTR("AXUserInterfaceTooltip")
+#endif
+#ifndef kAXWebApplicationSubrole
+#define kAXWebApplicationSubrole CFSTR("AXWebApplication")
+#endif
+#ifndef kAXEndTextMarkerAttribute
+#define kAXEndTextMarkerAttribute CFSTR("AXEndTextMarker")
+#endif
+#ifndef kAXStartTextMarkerAttribute
+#define kAXStartTextMarkerAttribute CFSTR("AXStartTextMarker")
+#endif
+#ifndef kAXSelectedTextMarkerRangeAttribute
+#define kAXSelectedTextMarkerRangeAttribute CFSTR("AXSelectedTextMarkerRange")
+#endif
+#ifndef kAXValueAutofillAvailableAttribute
+#define kAXValueAutofillAvailableAttribute CFSTR("AXValueAutofillAvailable")
+#endif
+#ifndef kAXNextTextMarkerForTextMarkerParameterizedAttribute
+#define kAXNextTextMarkerForTextMarkerParameterizedAttribute CFSTR("AXNextTextMarkerForTextMarker")
+#endif
+#ifndef kAXStringForTextMarkerRangeParameterizedAttribute
+#define kAXStringForTextMarkerRangeParameterizedAttribute CFSTR("AXStringForTextMarkerRange")
+#endif
+#ifndef kAXTextMarkerRangeForUIElementParameterizedAttribute
+#define kAXTextMarkerRangeForUIElementParameterizedAttribute CFSTR("AXTextMarkerRangeForUIElement")
+#endif
+#ifndef kAXUIElementForTextMarkerParameterizedAttribute
+#define kAXUIElementForTextMarkerParameterizedAttribute CFSTR("AXUIElementForTextMarker")
+#endif
+#ifndef kAXExpandedChangedNotification
+#define kAXExpandedChangedNotification CFSTR("AXExpandedChanged")
+#endif
+#ifndef kAXInvalidStatusChangedNotification
+#define kAXInvalidStatusChangedNotification CFSTR("AXInvalidStatusChanged")
+#endif
+#ifndef kAXLiveRegionChangedNotification
+#define kAXLiveRegionChangedNotification CFSTR("AXLiveRegionChanged")
+#endif
+#ifndef kAXLiveRegionCreatedNotification
+#define kAXLiveRegionCreatedNotification CFSTR("AXLiveRegionCreated")
+#endif
+#ifndef kAXLoadCompleteNotification
+#define kAXLoadCompleteNotification CFSTR("AXLoadComplete")
+#endif
+#ifndef NSAccessibilitySearchCurrentElementKey
+#define NSAccessibilitySearchCurrentElementKey @"AXStartElement"
+#endif
+#ifndef NSAccessibilitySearchDirectionKey
+#define NSAccessibilitySearchDirectionKey @"AXDirection"
+#endif
+#ifndef NSAccessibilitySearchDirectionNext
+#define NSAccessibilitySearchDirectionNext @"AXDirectionNext"
+#endif
+#ifndef NSAccessibilitySearchDirectionPrevious
+#define NSAccessibilitySearchDirectionPrevious @"AXDirectionPrevious"
+#endif
+#ifndef NSAccessibilitySearchIdentifiersKey
+#define NSAccessibilitySearchIdentifiersKey @"AXSearchIdentifiers"
+#endif
+#ifndef NSAccessibilitySearchResultsLimitKey
+#define NSAccessibilitySearchResultsLimitKey @"AXResultsLimit"
+#endif
+#ifndef NSAccessibilitySearchTextKey
+#define NSAccessibilitySearchTextKey @"AXSearchText"
+#endif
+#ifndef kAXResultsLimitNoLimit
+#define kAXResultsLimitNoLimit (-1)
+#endif
+#endif  // !defined(__MAC_26_0) || __MAC_OS_X_VERSION_MAX_ALLOWED < __MAC_26_0
+"""
+
+def patch_ax_private_constants(root: str) -> int:
+    count = 0
+    for base_root in [root, os.path.join(root, "engine-src")]:
+        hdr = os.path.join(base_root, "ui", "accessibility", "platform", "ax_private_webkit_constants_mac.h")
+        if not os.path.exists(hdr):
+            continue
+        with open(hdr, "r", encoding="utf-8", errors="ignore") as f:
+            c = f.read()
+        if "OmniForge macOS 15 SDK compatibility for macOS 26 Accessibility constants" in c:
+            continue
+        sentinel = "#endif  // UI_ACCESSIBILITY_PLATFORM_AX_PRIVATE_WEBKIT_CONSTANTS_MAC_H_"
+        if sentinel in c:
+            c = c.replace(sentinel, AX_MAC26_COMPAT + "\n" + sentinel, 1)
+        else:
+            c = c + "\n" + AX_MAC26_COMPAT + "\n"
+        with open(hdr, "w", encoding="utf-8", newline="\n") as f:
+            f.write(c)
+        print(f"[+] Added macOS 26 AX constant fallbacks in {hdr}.")
+        count += 1
+    return count
+
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
     kcg_patched = patch_kcg_byte_order(root)
     display_patched = patch_display(root)
     proc_patched = patch_base_process_mac(root)
     ca_patched = patch_ca_renderer_layer_tree(root)
-    print(f"[✔] macOS 15 SDK compatibility patch complete (kCGImageByteOrder32Host: {kcg_patched}, Display: {display_patched}, base/process: {proc_patched}, ca_renderer_layer_tree: {ca_patched}).")
+    ax_patched = patch_ax_private_constants(root)
+    print(f"[✔] macOS 15 SDK compatibility patch complete (kCGImageByteOrder32Host: {kcg_patched}, Display: {display_patched}, base/process: {proc_patched}, ca_renderer_layer_tree: {ca_patched}, ax_constants: {ax_patched}).")
 
 if __name__ == "__main__":
     main()

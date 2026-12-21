@@ -213,10 +213,13 @@ jobs:
                               try:
                                   with open(fp, 'r', encoding='utf-8') as f:
                                       c = f.read()
-                                  if '9oo91e.qjz9zk' in c or 'ch40m1um.qjz9zk' in c:
-                                      c = c.replace('9oo91e.qjz9zk', 'google.com').replace('ch40m1um.qjz9zk', 'chromium.org')
+                                  new_c = (c.replace('9oo91e\\.qjz9zk', 'google\\.com')
+                                            .replace('ch40m1um\\.qjz9zk', 'chromium\\.org')
+                                            .replace('9oo91e.qjz9zk', 'google.com')
+                                            .replace('ch40m1um.qjz9zk', 'chromium.org'))
+                                  if new_c != c:
                                       with open(fp, 'w', encoding='utf-8') as f:
-                                          f.write(c)
+                                          f.write(new_c)
                                       print(f'[✔] Reverted domain-substituted domains in {fp}')
                               except Exception:
                                   pass
@@ -777,10 +780,13 @@ jobs:
                               try:
                                   with open(fp, 'r', encoding='utf-8') as f:
                                       c = f.read()
-                                  if '9oo91e.qjz9zk' in c or 'ch40m1um.qjz9zk' in c:
-                                      c = c.replace('9oo91e.qjz9zk', 'google.com').replace('ch40m1um.qjz9zk', 'chromium.org')
+                                  new_c = (c.replace('9oo91e\\.qjz9zk', 'google\\.com')
+                                            .replace('ch40m1um\\.qjz9zk', 'chromium\\.org')
+                                            .replace('9oo91e.qjz9zk', 'google.com')
+                                            .replace('ch40m1um.qjz9zk', 'chromium.org'))
+                                  if new_c != c:
                                       with open(fp, 'w', encoding='utf-8') as f:
-                                          f.write(c)
+                                          f.write(new_c)
                                       print(f'[✔] Reverted domain-substituted domains in {fp}')
                               except Exception:
                                   pass
@@ -1833,10 +1839,13 @@ jobs:
                               try:
                                   with open(fp, "r", encoding="utf-8") as f:
                                       c = f.read()
-                                  if "9oo91e.qjz9zk" in c or "ch40m1um.qjz9zk" in c:
-                                      c = c.replace("9oo91e.qjz9zk", "google.com").replace("ch40m1um.qjz9zk", "chromium.org")
+                                  new_c = (c.replace("9oo91e\\.qjz9zk", "google\\.com")
+                                            .replace("ch40m1um\\.qjz9zk", "chromium\\.org")
+                                            .replace("9oo91e.qjz9zk", "google.com")
+                                            .replace("ch40m1um.qjz9zk", "chromium.org"))
+                                  if new_c != c:
                                       with open(fp, "w", encoding="utf-8", newline="\n") as f:
-                                          f.write(c)
+                                          f.write(new_c)
                                       print(f"[OK] Reverted domain-substituted domains in {fp}")
                               except Exception:
                                   pass
