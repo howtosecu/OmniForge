@@ -375,8 +375,59 @@ AX_MAC26_COMPAT = r"""
 #ifndef NSAccessibilitySearchTextKey
 #define NSAccessibilitySearchTextKey @"AXSearchText"
 #endif
-#ifndef kAXResultsLimitNoLimit
-#define kAXResultsLimitNoLimit (-1)
+#ifndef kAXDOMIdentifierAttribute
+#define kAXDOMIdentifierAttribute CFSTR("AXDOMIdentifier")
+#endif
+#ifndef kAXMathFractionSubrole
+#define kAXMathFractionSubrole CFSTR("AXMathFraction")
+#endif
+#ifndef kAXMathIdentifierSubrole
+#define kAXMathIdentifierSubrole CFSTR("AXMathIdentifier")
+#endif
+#ifndef kAXMathMultiscriptSubrole
+#define kAXMathMultiscriptSubrole CFSTR("AXMathMultiscript")
+#endif
+#ifndef kAXMathRowSubrole
+#define kAXMathRowSubrole CFSTR("AXMathRow")
+#endif
+#ifndef kAXMathNumberSubrole
+#define kAXMathNumberSubrole CFSTR("AXMathNumber")
+#endif
+#ifndef kAXMathOperatorSubrole
+#define kAXMathOperatorSubrole CFSTR("AXMathOperator")
+#endif
+#ifndef kAXMathUnderOverSubrole
+#define kAXMathUnderOverSubrole CFSTR("AXMathUnderOver")
+#endif
+#ifndef kAXMathRootSubrole
+#define kAXMathRootSubrole CFSTR("AXMathRoot")
+#endif
+#ifndef kAXMathSquareRootSubrole
+#define kAXMathSquareRootSubrole CFSTR("AXMathSquareRoot")
+#endif
+#ifndef kAXMathSubscriptSuperscriptSubrole
+#define kAXMathSubscriptSuperscriptSubrole CFSTR("AXMathSubscriptSuperscript")
+#endif
+#ifndef kAXMathTableSubrole
+#define kAXMathTableSubrole CFSTR("AXMathTable")
+#endif
+#ifndef kAXMathTableCellSubrole
+#define kAXMathTableCellSubrole CFSTR("AXMathTableCell")
+#endif
+#ifndef kAXMathTableRowSubrole
+#define kAXMathTableRowSubrole CFSTR("AXMathTableRow")
+#endif
+#ifndef kAXMathTextSubrole
+#define kAXMathTextSubrole CFSTR("AXMathText")
+#endif
+#endif  // !defined(__MAC_26_0) || __MAC_OS_X_VERSION_MAX_ALLOWED < __MAC_26_0
+"""
+
+AX_PRIVATE_ATTRIBUTES_COMPAT = r"""
+// OmniForge macOS 15 SDK compatibility for macOS 26 Accessibility attributes.
+#if !defined(__MAC_26_0) || __MAC_OS_X_VERSION_MAX_ALLOWED < __MAC_26_0
+#ifndef kAXDOMIdentifierAttribute
+#define kAXDOMIdentifierAttribute CFSTR("AXDOMIdentifier")
 #endif
 #endif  // !defined(__MAC_26_0) || __MAC_OS_X_VERSION_MAX_ALLOWED < __MAC_26_0
 """
@@ -399,6 +450,24 @@ def patch_ax_private_constants(root: str) -> int:
         with open(hdr, "w", encoding="utf-8", newline="\n") as f:
             f.write(c)
         print(f"[+] Added macOS 26 AX constant fallbacks in {hdr}.")
+        count += 1
+
+    for base_root in [root, os.path.join(root, "engine-src")]:
+        attr_hdr = os.path.join(base_root, "ui", "accessibility", "platform", "ax_private_attributes_mac.h")
+        if not os.path.exists(attr_hdr):
+            continue
+        with open(attr_hdr, "r", encoding="utf-8", errors="ignore") as f:
+            c = f.read()
+        if "OmniForge macOS 15 SDK compatibility for macOS 26 Accessibility attributes" in c:
+            continue
+        sentinel = "#endif  // UI_ACCESSIBILITY_PLATFORM_AX_PRIVATE_ATTRIBUTES_MAC_H_"
+        if sentinel in c:
+            c = c.replace(sentinel, AX_PRIVATE_ATTRIBUTES_COMPAT + "\n" + sentinel, 1)
+        else:
+            c = c + "\n" + AX_PRIVATE_ATTRIBUTES_COMPAT + "\n"
+        with open(attr_hdr, "w", encoding="utf-8", newline="\n") as f:
+            f.write(c)
+        print(f"[+] Added macOS 26 AX attribute fallbacks in {attr_hdr}.")
         count += 1
     return count
 
