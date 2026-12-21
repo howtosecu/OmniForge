@@ -701,8 +701,7 @@ jobs:
           /tmp/gn_bin/gn --version
 
           echo "[+] Installing esbuild and frontend build utilities..."
-          npm install -g esbuild@0.25.1 rollup
-          esbuild --version
+          npm install -g rollup
 
       - name: Download Engine Source Tarball
         run: |
@@ -899,6 +898,16 @@ jobs:
             echo "process.exit(0);" > third_party/node/check_version.js
           fi
 
+          echo "[+] Detecting required esbuild version from devtools-frontend..."
+          ESBUILD_VER="0.28.2"
+          if [ -f "third_party/devtools-frontend/src/node_modules/esbuild/package.json" ]; then
+            DETECTED_VER=$(node -p "require('./third_party/devtools-frontend/src/node_modules/esbuild/package.json').version" 2>/dev/null || true)
+            if [ -n "$DETECTED_VER" ]; then
+              ESBUILD_VER="$DETECTED_VER"
+            fi
+          fi
+          echo "[+] Installing exact matched esbuild@${ESBUILD_VER} for macOS..."
+          npm install -g "esbuild@${ESBUILD_VER}"
           echo "[+] Deploying wrapper shim for esbuild into devtools-frontend third_party tree..."
           mkdir -p third_party/devtools-frontend/src/third_party/esbuild
           printf '%s\n' '#!/usr/bin/env bash' 'exec esbuild "$@"' > third_party/devtools-frontend/src/third_party/esbuild/esbuild
@@ -1996,7 +2005,7 @@ jobs:
           & "$GoDest\bin\go.exe" version
           if ($LASTEXITCODE -ne 0) { throw "Dawn go.exe version check failed" }
 
-          Write-Host "[+] Hydrating Windows-only DEPS sources (DirectX-Headers, webauthn)..."
+          Write-Host "[+] Hydrating Windows-only DEPS sources (DirectX-Headers, multimedia-redirection, webauthn)..."
           @'
           import os, re, subprocess, sys, zipfile
 
@@ -2012,6 +2021,13 @@ jobs:
                   "62c23d5ec700659453c6fe89d296554b2a5e7edc",
                   "https://github.com/microsoft/DirectX-Headers/archive/{rev}.zip",
                   "src/dxguids.cpp",
+              ),
+              (
+                  "third_party/microsoft_multimedia_redirection/src",
+                  r"multimedia-redirection\.git'\s*\+\s*'@'\s*\+\s*'([0-9a-fA-F]{40})'",
+                  "8b1d8893d126547309f1bab8d8232418aa7c7109",
+                  "https://github.com/microsoft/multimedia-redirection/archive/{rev}.zip",
+                  "api/Mmr_i.c",
               ),
               (
                   "third_party/microsoft_webauthn/src",
