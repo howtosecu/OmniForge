@@ -157,12 +157,69 @@ def patch_base_process_mac(root: str) -> int:
                 count += 1
     return count
 
+def patch_ca_renderer_layer_tree(root: str) -> int:
+    count = 0
+    for base_root in [root, os.path.join(root, "engine-src")]:
+        ca_path = os.path.join(base_root, "ui", "accelerated_widget_mac", "ca_renderer_layer_tree.mm")
+        if not os.path.exists(ca_path):
+            continue
+        with open(ca_path, "r", encoding="utf-8", errors="ignore") as f:
+            c = f.read()
+        old_block = (
+            "      if (@available(macOS 26, iOS 26, *)) {\n"
+            "        float max_hdr_headroom = gfx::ToneMapUtil::GetMaxHdrHeadroom(\n"
+            "            io_surface_color_space_, hdr_metadata_);\n"
+            "        if (io_surface_color_space_.IsHDR() || max_hdr_headroom > 0.f) {\n"
+            "          // Assume that all HDR content uses the full 4 stops (16x linear)\n"
+            "          // headroom that an XDR display supports. Replace this when an\n"
+            "          // accurate\n"
+            "          // TODO(https://crbug.com/540031280): Accurately track content HDR\n"
+            "          // headroom.\n"
+            "          ca_layer_.contentsHeadroom = 16.f;\n"
+            "          ca_layer_.preferredDynamicRange = CADynamicRangeHigh;\n"
+            "        } else {\n"
+            "          ca_layer_.contentsHeadroom = 0.f;\n"
+            "          ca_layer_.preferredDynamicRange = CADynamicRangeStandard;\n"
+            "        }\n"
+            "      }"
+        )
+        new_block = (
+            "#if defined(__MAC_26_0) && __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_26_0\n"
+            + old_block + "\n"
+            "#endif"
+        )
+        if old_block in c and "#if defined(__MAC_26_0)" not in c:
+            c = c.replace(old_block, new_block, 1)
+            with open(ca_path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(c)
+            print(f"[+] Guarded CADynamicRange/contentsHeadroom in {ca_path}.")
+            count += 1
+        elif "contentsHeadroom" in c and "#if defined(__MAC_26_0)" not in c:
+            # Fallback if upstream comment formatting changes
+            import re
+            pattern = re.compile(
+                r"(      if \(@available\(macOS 26, iOS 26, \*\)\) \{.*?CADynamicRangeStandard;\s*\}\s*\})",
+                re.DOTALL,
+            )
+            new_c, n = pattern.subn(
+                r"#if defined(__MAC_26_0) && __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_26_0\n\1\n#endif",
+                c,
+                count=1,
+            )
+            if n:
+                with open(ca_path, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(new_c)
+                print(f"[+] Guarded CADynamicRange/contentsHeadroom (regex) in {ca_path}.")
+                count += 1
+    return count
+
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
     kcg_patched = patch_kcg_byte_order(root)
     display_patched = patch_display(root)
     proc_patched = patch_base_process_mac(root)
-    print(f"[✔] macOS 15 SDK compatibility patch complete (kCGImageByteOrder32Host: {kcg_patched}, Display: {display_patched}, base/process: {proc_patched}).")
+    ca_patched = patch_ca_renderer_layer_tree(root)
+    print(f"[✔] macOS 15 SDK compatibility patch complete (kCGImageByteOrder32Host: {kcg_patched}, Display: {display_patched}, base/process: {proc_patched}, ca_renderer_layer_tree: {ca_patched}).")
 
 if __name__ == "__main__":
     main()

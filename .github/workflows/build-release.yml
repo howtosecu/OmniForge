@@ -213,11 +213,11 @@ jobs:
                               try:
                                   with open(fp, 'r', encoding='utf-8') as f:
                                       c = f.read()
-                                  if 'qjz9zk' not in c and ('google.com' in c or 'chromium.org' in c):
-                                      c = c.replace('google.com', 'google.com|9oo91e.qjz9zk').replace('chromium.org', 'chromium.org|ch40m1um.qjz9zk')
+                                  if '9oo91e.qjz9zk' in c or 'ch40m1um.qjz9zk' in c:
+                                      c = c.replace('9oo91e.qjz9zk', 'google.com').replace('ch40m1um.qjz9zk', 'chromium.org')
                                       with open(fp, 'w', encoding='utf-8') as f:
                                           f.write(c)
-                                      print(f'[✔] Extended owner regex domains in {fp}')
+                                      print(f'[✔] Reverted domain-substituted domains in {fp}')
                               except Exception:
                                   pass
           print('[✔] Sanitized tools/metrics and components/metrics successfully.')
@@ -777,11 +777,11 @@ jobs:
                               try:
                                   with open(fp, 'r', encoding='utf-8') as f:
                                       c = f.read()
-                                  if 'qjz9zk' not in c and ('google.com' in c or 'chromium.org' in c):
-                                      c = c.replace('google.com', 'google.com|9oo91e.qjz9zk').replace('chromium.org', 'chromium.org|ch40m1um.qjz9zk')
+                                  if '9oo91e.qjz9zk' in c or 'ch40m1um.qjz9zk' in c:
+                                      c = c.replace('9oo91e.qjz9zk', 'google.com').replace('ch40m1um.qjz9zk', 'chromium.org')
                                       with open(fp, 'w', encoding='utf-8') as f:
                                           f.write(c)
-                                      print(f'[✔] Extended owner regex domains in {fp}')
+                                      print(f'[✔] Reverted domain-substituted domains in {fp}')
                               except Exception:
                                   pass
           print('[✔] Sanitized tools/metrics and components/metrics successfully.')
@@ -1833,11 +1833,11 @@ jobs:
                               try:
                                   with open(fp, "r", encoding="utf-8") as f:
                                       c = f.read()
-                                  if "qjz9zk" not in c and ("google.com" in c or "chromium.org" in c):
-                                      c = c.replace("google.com", "google.com|9oo91e.qjz9zk").replace("chromium.org", "chromium.org|ch40m1um.qjz9zk")
+                                  if "9oo91e.qjz9zk" in c or "ch40m1um.qjz9zk" in c:
+                                      c = c.replace("9oo91e.qjz9zk", "google.com").replace("ch40m1um.qjz9zk", "chromium.org")
                                       with open(fp, "w", encoding="utf-8", newline="\n") as f:
                                           f.write(c)
-                                      print(f"[OK] Extended owner regex domains in {fp}")
+                                      print(f"[OK] Reverted domain-substituted domains in {fp}")
                               except Exception:
                                   pass
           print("[OK] Sanitized tools/metrics and components/metrics successfully.")
