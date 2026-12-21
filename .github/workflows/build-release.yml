@@ -322,6 +322,21 @@ jobs:
           cp $(which gperf) third_party/gperf/cipd/bin/gperf
           ./third_party/gperf/cipd/bin/gperf --version
 
+          echo "[+] Hydrating Chromium M159 clang-format (linux64-format)..."
+          mkdir -p buildtools/linux64-format
+          curl -fSL --retry 5 --retry-all-errors --retry-delay 5 "https://storage.googleapis.com/chromium-clang-format/f5485c39451137ee943021a0fb63738b306c5026" -o buildtools/linux64-format/clang-format
+          echo "5d384f2a3e72f01c5c61dd07e3a2577723cfa20c8c019131467f00fb6da8a75c  buildtools/linux64-format/clang-format" | sha256sum -c -
+          chmod +x buildtools/linux64-format/clang-format
+          ./buildtools/linux64-format/clang-format --version
+
+          echo "[+] Hydrating Chromium M159 TypeScript compiler (linux-amd64, version:2@7.0.2)..."
+          mkdir -p third_party/typescript/linux-amd64/src
+          curl -fSL --retry 5 --retry-all-errors --retry-delay 5 "https://chrome-infra-packages.appspot.com/dl/chromium/third_party/typescript/linux-amd64/+/version:2@7.0.2" -o /tmp/ts-linux.zip
+          unzip -oq /tmp/ts-linux.zip -d third_party/typescript/linux-amd64/src
+          rm -f /tmp/ts-linux.zip
+          chmod +x third_party/typescript/linux-amd64/src/lib/tsc 2>/dev/null || true
+          ls -la third_party/typescript/linux-amd64/src/lib/tsc
+
           echo "[+] Clamping installed toolchains and binaries to reproducible past epoch..."
           find third_party tools build/linux -type f -exec touch -d "2026-01-01 00:00:00" {} + 2>/dev/null || true
 
@@ -411,7 +426,7 @@ jobs:
 
           echo "[+] Resolving generated header dependencies for Perfetto..."
           ninja -C out/Default third_party/perfetto/src/trace_processor/tables:tables || true
-          ninja -C out/Default third_party/perfetto/src/trace_processor:storage || true
+          ninja -C out/Default third_party/perfetto/src/trace_processor/storage || true
 
           mkdir -p out/Default/gen/third_party/perfetto/src/trace_processor/tables
           mkdir -p third_party/perfetto/src/trace_processor/tables
@@ -449,7 +464,6 @@ jobs:
 
           echo "[+] Resolving generated header dependencies for Perfetto IPC & Wire Protocol..."
           ninja -C out/Default third_party/perfetto/protos/perfetto/ipc:ipc || true
-          ninja -C out/Default third_party/perfetto/protos/perfetto/ipc:wire_protocol || true
           ninja -C out/Default third_party/perfetto/protos/perfetto/ipc:cpp || true
           ninja -C out/Default third_party/perfetto/protos/perfetto/ipc:wire_protocol_cpp || true
           ninja -C out/Default third_party/perfetto/protos/perfetto/ipc:wire_protocol_zero || true
@@ -900,6 +914,21 @@ jobs:
           chmod +x third_party/gperf/cipd/bin/gperf
           ./third_party/gperf/cipd/bin/gperf --version
 
+          echo "[+] Hydrating Chromium M159 clang-format (mac_arm64-format)..."
+          mkdir -p buildtools/mac_arm64-format
+          curl -fSL --retry 5 --retry-all-errors --retry-delay 5 "https://storage.googleapis.com/chromium-clang-format/945e45cbcb5443c3e569d5e0783fd012154fc4a7" -o buildtools/mac_arm64-format/clang-format
+          echo "a1fb17260eda2971f52ed341501b93703b0fce69ffb43a179b891b66f6f63e5a  buildtools/mac_arm64-format/clang-format" | shasum -a 256 -c -
+          chmod +x buildtools/mac_arm64-format/clang-format
+          ./buildtools/mac_arm64-format/clang-format --version
+
+          echo "[+] Hydrating Chromium M159 TypeScript compiler (mac-arm64, version:2@7.0.2)..."
+          mkdir -p third_party/typescript/mac-arm64/src
+          curl -fSL --retry 5 --retry-all-errors --retry-delay 5 "https://chrome-infra-packages.appspot.com/dl/chromium/third_party/typescript/mac-arm64/+/version:2@7.0.2" -o /tmp/ts-mac-arm64.zip
+          unzip -oq /tmp/ts-mac-arm64.zip -d third_party/typescript/mac-arm64/src
+          rm -f /tmp/ts-mac-arm64.zip
+          chmod +x third_party/typescript/mac-arm64/src/lib/tsc 2>/dev/null || true
+          ls -la third_party/typescript/mac-arm64/src/lib/tsc
+
           echo "[+] Ensuring macOS ANGLE Metal shader cache placeholder..."
           mkdir -p ui/gl/resources/angle-metal
           touch ui/gl/resources/angle-metal/gpu_shader_cache.bin
@@ -1034,7 +1063,7 @@ jobs:
 
           echo "[+] Resolving generated header dependencies for Perfetto..."
           ninja -C out/Default third_party/perfetto/src/trace_processor/tables:tables || true
-          ninja -C out/Default third_party/perfetto/src/trace_processor:storage || true
+          ninja -C out/Default third_party/perfetto/src/trace_processor/storage || true
 
           mkdir -p out/Default/gen/third_party/perfetto/src/trace_processor/tables
           mkdir -p third_party/perfetto/src/trace_processor/tables
@@ -1877,6 +1906,28 @@ jobs:
           Copy-Item (Join-Path $env:OF_BIN_DIR "gn.exe") "buildtools\win\gn.exe" -Force
           & "buildtools\win\gn.exe" --version
 
+          Write-Host "[+] Hydrating Chromium M159 clang-format.exe (win-format)..."
+          New-Item -ItemType Directory -Path "buildtools\win-format" -Force | Out-Null
+          $CfExe = "buildtools\win-format\clang-format.exe"
+          curl.exe -fSL --retry 5 --retry-all-errors --retry-delay 5 "https://storage.googleapis.com/chromium-clang-format/fb0bcaf406ad6f0bd6b4a6347d2abe78a94fb13e" -o $CfExe
+          if ($LASTEXITCODE -ne 0) { throw "Failed to download clang-format.exe" }
+          $CfHash = (Get-FileHash -Path $CfExe -Algorithm SHA256).Hash.ToLower()
+          if ($CfHash -ne "ee7a1f89733de23daf8ee035f8aebafa52410c9f4dd1f05ee12a95ce517a0953") {
+            throw "SHA-256 mismatch for clang-format.exe: $CfHash"
+          }
+          & $CfExe --version
+
+          Write-Host "[+] Hydrating Chromium M159 TypeScript compiler (windows-amd64, version:2@7.0.2)..."
+          $TsZip = Join-Path $env:OF_ROOT "ts-win-amd64.zip"
+          $TsDest = "third_party\typescript\windows-amd64\src"
+          New-Item -ItemType Directory -Path $TsDest -Force | Out-Null
+          curl.exe -fSL --retry 5 --retry-all-errors --retry-delay 5 "https://chrome-infra-packages.appspot.com/dl/chromium/third_party/typescript/windows-amd64/+/version:2@7.0.2" -o $TsZip
+          if ($LASTEXITCODE -ne 0) { throw "Failed to download TypeScript CIPD package" }
+          Expand-Archive -Path $TsZip -DestinationPath $TsDest -Force
+          Remove-Item $TsZip -Force -ErrorAction SilentlyContinue
+          if (-not (Test-Path "$TsDest\lib\tsc.exe")) { throw "Missing $TsDest\lib\tsc.exe after extract" }
+          Write-Host "[OK] Hydrated $TsDest\lib\tsc.exe"
+
           Write-Host "[+] Hydrating Windows-only DEPS sources (DirectX-Headers, webauthn)..."
           @'
           import os, re, subprocess, sys, zipfile
@@ -2108,6 +2159,17 @@ jobs:
                   with open(rel, "w", encoding="utf-8", newline="\n") as f:
                       f.write(s2)
                   print(f"[+] Aligned {rel} SDK_VERSION: {old_v} -> {new_v} (runner SDK)")
+          if installed:
+              ver_tuple = tuple(int(x) for x in installed[0].split("."))
+              win_gn = "build/config/win/BUILD.gn"
+              if ver_tuple < (10, 0, 28000, 0) and os.path.exists(win_gn):
+                  with open(win_gn, "r", encoding="utf-8") as f:
+                      wg = f.read()
+                  if '"NTDDI_VERSION=NTDDI_WIN11_BR"' in wg:
+                      wg = wg.replace('"NTDDI_VERSION=NTDDI_WIN11_BR"', '"NTDDI_VERSION=NTDDI_WIN11_GE"')
+                      with open(win_gn, "w", encoding="utf-8", newline="\n") as f:
+                          f.write(wg)
+                      print(f"[+] Aligned {win_gn} NTDDI_VERSION: NTDDI_WIN11_BR -> NTDDI_WIN11_GE for SDK {installed[0]}")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw "Failed to align Windows SDK_VERSION" }
 
@@ -2131,7 +2193,7 @@ jobs:
 
           # 1. Perfetto tables
           run_best_effort(["ninja", "-C", "out/Default", "third_party/perfetto/src/trace_processor/tables:tables"])
-          run_best_effort(["ninja", "-C", "out/Default", "third_party/perfetto/src/trace_processor:storage"])
+          run_best_effort(["ninja", "-C", "out/Default", "third_party/perfetto/src/trace_processor/storage"])
           os.makedirs("out/Default/gen/third_party/perfetto/src/trace_processor/tables", exist_ok=True)
           os.makedirs("third_party/perfetto/src/trace_processor/tables", exist_ok=True)
           os.makedirs("out/Default/gen/src/trace_processor/tables", exist_ok=True)
@@ -2163,17 +2225,7 @@ jobs:
                   with open(dst, "w", encoding="utf-8", newline="\n") as f:
                       f.write(stub)
 
-          # 2. Perfetto IPC & Wire Protocol
-          for t in [
-              "third_party/perfetto/protos/perfetto/ipc:ipc",
-              "third_party/perfetto/protos/perfetto/ipc:wire_protocol",
-              "third_party/perfetto/protos/perfetto/ipc:cpp",
-              "third_party/perfetto/protos/perfetto/ipc:wire_protocol_cpp",
-              "third_party/perfetto/protos/perfetto/ipc:wire_protocol_zero",
-              "third_party/perfetto/src/tracing/ipc/service:service",
-          ]:
-              run_best_effort(["ninja", "-C", "out/Default", t])
-
+          # 2. Perfetto IPC & Wire Protocol (obsolete M148 targets removed for M159)
           for d in [
               "third_party/perfetto/protos/perfetto/ipc",
               "protos/perfetto/ipc",

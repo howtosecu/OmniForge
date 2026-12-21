@@ -101,11 +101,68 @@ def patch_display(root: str) -> int:
                     count += 1
     return count
 
+def patch_base_process_mac(root: str) -> int:
+    count = 0
+    for base_root in [root, os.path.join(root, "engine-src")]:
+        pm_path = os.path.join(base_root, "base", "process", "process_metrics_apple.mm")
+        if os.path.exists(pm_path):
+            with open(pm_path, "r", encoding="utf-8", errors="ignore") as f:
+                c = f.read()
+            old_block = (
+                "  if (count >= HOST_VM_INFO64_REV2_COUNT) {\n"
+                "    meminfo->compressor_swapped = ByteSize(PAGE_SIZE * vm_info.swapped_count);\n"
+                "  }"
+            )
+            new_block = (
+                "#if defined(HOST_VM_INFO64_REV2_COUNT)\n"
+                "  if (count >= HOST_VM_INFO64_REV2_COUNT) {\n"
+                "    meminfo->compressor_swapped = ByteSize(PAGE_SIZE * vm_info.swapped_count);\n"
+                "  }\n"
+                "#endif"
+            )
+            if old_block in c and "#if defined(HOST_VM_INFO64_REV2_COUNT)" not in c:
+                c = c.replace(old_block, new_block, 1)
+                with open(pm_path, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(c)
+                print(f"[+] Guarded HOST_VM_INFO64_REV2_COUNT/swapped_count in {pm_path}.")
+                count += 1
+
+        lm_path = os.path.join(base_root, "base", "process", "launch_mac.cc")
+        if os.path.exists(lm_path):
+            with open(lm_path, "r", encoding="utf-8", errors="ignore") as f:
+                c = f.read()
+            old_chdir = (
+                "    if (__builtin_available(macOS 26, *)) {\n"
+                "      DPSXCHECK(posix_spawn_file_actions_addchdir(&file_actions_, path));\n"
+                "    } else {\n"
+                "      DPSXCHECK(posix_spawn_file_actions_addchdir_np(&file_actions_, path));\n"
+                "    }"
+            )
+            new_chdir = (
+                "#if defined(__MAC_26_0) && __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_26_0\n"
+                "    if (__builtin_available(macOS 26, *)) {\n"
+                "      DPSXCHECK(posix_spawn_file_actions_addchdir(&file_actions_, path));\n"
+                "    } else {\n"
+                "      DPSXCHECK(posix_spawn_file_actions_addchdir_np(&file_actions_, path));\n"
+                "    }\n"
+                "#else\n"
+                "    DPSXCHECK(posix_spawn_file_actions_addchdir_np(&file_actions_, path));\n"
+                "#endif"
+            )
+            if old_chdir in c and "#if defined(__MAC_26_0)" not in c:
+                c = c.replace(old_chdir, new_chdir, 1)
+                with open(lm_path, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(c)
+                print(f"[+] Guarded posix_spawn_file_actions_addchdir in {lm_path}.")
+                count += 1
+    return count
+
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
     kcg_patched = patch_kcg_byte_order(root)
     display_patched = patch_display(root)
-    print(f"[✔] macOS 15 SDK compatibility patch complete (kCGImageByteOrder32Host: {kcg_patched}, Display: {display_patched}).")
+    proc_patched = patch_base_process_mac(root)
+    print(f"[✔] macOS 15 SDK compatibility patch complete (kCGImageByteOrder32Host: {kcg_patched}, Display: {display_patched}, base/process: {proc_patched}).")
 
 if __name__ == "__main__":
     main()
