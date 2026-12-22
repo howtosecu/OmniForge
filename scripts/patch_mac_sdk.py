@@ -375,6 +375,9 @@ AX_MAC26_COMPAT = r"""
 #ifndef NSAccessibilitySearchTextKey
 #define NSAccessibilitySearchTextKey @"AXSearchText"
 #endif
+#ifndef NSAccessibilityChildrenInNavigationOrderAttribute
+#define NSAccessibilityChildrenInNavigationOrderAttribute @"AXChildrenInNavigationOrder"
+#endif
 #ifndef kAXDOMIdentifierAttribute
 #define kAXDOMIdentifierAttribute CFSTR("AXDOMIdentifier")
 #endif
