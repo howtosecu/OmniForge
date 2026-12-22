@@ -687,6 +687,29 @@ def patch_ax_private_constants(root: str) -> int:
         count += 1
     return count
 
+def patch_remote_cocoa_glass_effect(root: str) -> int:
+    count = 0
+    for base_root in [root, os.path.join(root, "engine-src")]:
+        bridge_path = os.path.join(
+            base_root, "components", "remote_cocoa", "app_shim", "native_widget_ns_window_bridge.mm"
+        )
+        if not os.path.exists(bridge_path):
+            continue
+        with open(bridge_path, "r", encoding="utf-8", errors="ignore") as f:
+            c = f.read()
+        old_line = "    if ([view isKindOfClass:[NSGlassEffectView class]]) {"
+        new_lines = (
+            '    Class glass_effect_view_class = NSClassFromString(@"NSGlassEffectView");\n'
+            "    if (glass_effect_view_class && [view isKindOfClass:glass_effect_view_class]) {"
+        )
+        if old_line in c:
+            c = c.replace(old_line, new_lines, 1)
+            with open(bridge_path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(c)
+            print(f"[+] Guarded NSGlassEffectView with NSClassFromString in {bridge_path}.")
+            count += 1
+    return count
+
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
     kcg_patched = patch_kcg_byte_order(root)
@@ -694,7 +717,8 @@ def main():
     proc_patched = patch_base_process_mac(root)
     ca_patched = patch_ca_renderer_layer_tree(root)
     ax_patched = patch_ax_private_constants(root)
-    print(f"[✔] macOS 15 SDK compatibility patch complete (kCGImageByteOrder32Host: {kcg_patched}, Display: {display_patched}, base/process: {proc_patched}, ca_renderer_layer_tree: {ca_patched}, ax_constants: {ax_patched}).")
+    glass_patched = patch_remote_cocoa_glass_effect(root)
+    print(f"[✔] macOS 15 SDK compatibility patch complete (kCGImageByteOrder32Host: {kcg_patched}, Display: {display_patched}, base/process: {proc_patched}, ca_renderer_layer_tree: {ca_patched}, ax_constants: {ax_patched}, remote_cocoa_glass: {glass_patched}).")
 
 if __name__ == "__main__":
     main()
