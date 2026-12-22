@@ -8,9 +8,9 @@ on:
         required: true
         default: "159.0.8154.112"
       release_tag:
-        description: "Release Tag Version (e.g. v1.0.0)"
-        required: true
-        default: "v1.0.0"
+        description: "Release Tag Version (e.g. v1.0.0; leave empty to skip publishing)"
+        required: false
+        default: ""
       edition:
         description: "Edition flavor to build: 'phantom', 'agentic', 'sovereign', or 'all'"
         required: true

@@ -426,8 +426,116 @@ AX_MAC26_COMPAT = r"""
 AX_PRIVATE_ATTRIBUTES_COMPAT = r"""
 // OmniForge macOS 15 SDK compatibility for macOS 26 Accessibility attributes.
 #if !defined(__MAC_26_0) || __MAC_OS_X_VERSION_MAX_ALLOWED < __MAC_26_0
+#ifndef kAXARIAAtomicAttribute
+#define kAXARIAAtomicAttribute CFSTR("AXARIAAtomic")
+#endif
+#ifndef kAXARIAColumnCountAttribute
+#define kAXARIAColumnCountAttribute CFSTR("AXARIAColumnCount")
+#endif
+#ifndef kAXARIAColumnIndexAttribute
+#define kAXARIAColumnIndexAttribute CFSTR("AXARIAColumnIndex")
+#endif
+#ifndef kAXARIACurrentAttribute
+#define kAXARIACurrentAttribute CFSTR("AXARIACurrent")
+#endif
+#ifndef kAXARIALiveAttribute
+#define kAXARIALiveAttribute CFSTR("AXARIALive")
+#endif
+#ifndef kAXARIAPosInSetAttribute
+#define kAXARIAPosInSetAttribute CFSTR("AXARIAPosInSet")
+#endif
+#ifndef kAXARIARelevantAttribute
+#define kAXARIARelevantAttribute CFSTR("AXARIARelevant")
+#endif
+#ifndef kAXARIARowCountAttribute
+#define kAXARIARowCountAttribute CFSTR("AXARIARowCount")
+#endif
+#ifndef kAXARIARowIndexAttribute
+#define kAXARIARowIndexAttribute CFSTR("AXARIARowIndex")
+#endif
+#ifndef kAXARIASetSizeAttribute
+#define kAXARIASetSizeAttribute CFSTR("AXARIASetSize")
+#endif
+#ifndef kAXAccessKeyAttribute
+#define kAXAccessKeyAttribute CFSTR("AXAccessKey")
+#endif
+#ifndef kAXBrailleLabelAttribute
+#define kAXBrailleLabelAttribute CFSTR("AXBrailleLabel")
+#endif
+#ifndef kAXBrailleRoleDescriptionAttribute
+#define kAXBrailleRoleDescriptionAttribute CFSTR("AXBrailleRoleDescription")
+#endif
+#ifndef kAXDOMClassListAttribute
+#define kAXDOMClassListAttribute CFSTR("AXDOMClassList")
+#endif
 #ifndef kAXDOMIdentifierAttribute
 #define kAXDOMIdentifierAttribute CFSTR("AXDOMIdentifier")
+#endif
+#ifndef kAXDropEffectsAttribute
+#define kAXDropEffectsAttribute CFSTR("AXDropEffects")
+#endif
+#ifndef kAXElementBusyAttribute
+#define kAXElementBusyAttribute CFSTR("AXElementBusy")
+#endif
+#ifndef kAXFocusableAncestorAttribute
+#define kAXFocusableAncestorAttribute CFSTR("AXFocusableAncestor")
+#endif
+#ifndef kAXGrabbedAttribute
+#define kAXGrabbedAttribute CFSTR("AXGrabbed")
+#endif
+#ifndef kAXHasPopupAttribute
+#define kAXHasPopupAttribute CFSTR("AXHasPopup")
+#endif
+#ifndef kAXInvalidAttribute
+#define kAXInvalidAttribute CFSTR("AXInvalid")
+#endif
+#ifndef kAXKeyShortcutsAttribute
+#define kAXKeyShortcutsAttribute CFSTR("AXKeyShortcuts")
+#endif
+#ifndef kAXLoadedAttribute
+#define kAXLoadedAttribute CFSTR("AXLoaded")
+#endif
+#ifndef kAXLoadingProgressAttribute
+#define kAXLoadingProgressAttribute CFSTR("AXLoadingProgress")
+#endif
+#ifndef kAXMathBaseAttribute
+#define kAXMathBaseAttribute CFSTR("AXMathBase")
+#endif
+#ifndef kAXMathFractionDenominatorAttribute
+#define kAXMathFractionDenominatorAttribute CFSTR("AXMathFractionDenominator")
+#endif
+#ifndef kAXMathFractionNumeratorAttribute
+#define kAXMathFractionNumeratorAttribute CFSTR("AXMathFractionNumerator")
+#endif
+#ifndef kAXMathOverAttribute
+#define kAXMathOverAttribute CFSTR("AXMathOver")
+#endif
+#ifndef kAXMathPostscriptsAttribute
+#define kAXMathPostscriptsAttribute CFSTR("AXMathPostscripts")
+#endif
+#ifndef kAXMathPrescriptsAttribute
+#define kAXMathPrescriptsAttribute CFSTR("AXMathPrescripts")
+#endif
+#ifndef kAXMathRootIndexAttribute
+#define kAXMathRootIndexAttribute CFSTR("AXMathRootIndex")
+#endif
+#ifndef kAXMathRootRadicandAttribute
+#define kAXMathRootRadicandAttribute CFSTR("AXMathRootRadicand")
+#endif
+#ifndef kAXMathSubscriptAttribute
+#define kAXMathSubscriptAttribute CFSTR("AXMathSubscript")
+#endif
+#ifndef kAXMathSuperscriptAttribute
+#define kAXMathSuperscriptAttribute CFSTR("AXMathSuperscript")
+#endif
+#ifndef kAXMathUnderAttribute
+#define kAXMathUnderAttribute CFSTR("AXMathUnder")
+#endif
+#ifndef kAXOwnsAttribute
+#define kAXOwnsAttribute CFSTR("AXOwns")
+#endif
+#ifndef kAXPopupValueAttribute
+#define kAXPopupValueAttribute CFSTR("AXPopupValue")
 #endif
 #endif  // !defined(__MAC_26_0) || __MAC_OS_X_VERSION_MAX_ALLOWED < __MAC_26_0
 """
