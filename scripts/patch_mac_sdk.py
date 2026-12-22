@@ -710,6 +710,35 @@ def patch_remote_cocoa_glass_effect(root: str) -> int:
             count += 1
     return count
 
+def patch_fido_icloud_keychain(root: str) -> int:
+    count = 0
+    for base_root in [root, os.path.join(root, "engine-src")]:
+        kc_path = os.path.join(
+            base_root, "device", "fido", "mac", "icloud_keychain_sys.mm"
+        )
+        if not os.path.exists(kc_path):
+            continue
+        with open(kc_path, "r", encoding="utf-8", errors="ignore") as f:
+            c = f.read()
+        old_block = (
+            "    return [ASAuthorizationWebBrowserPublicKeyCredentialManager\n"
+            "        isDeviceConfiguredForPasskeys];"
+        )
+        new_block = (
+            "#if defined(__MAC_26_2) && __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_26_2\n"
+            + old_block
+            + "\n#else\n"
+            "    return false;\n"
+            "#endif"
+        )
+        if old_block in c and "defined(__MAC_26_2)" not in c:
+            c = c.replace(old_block, new_block, 1)
+            with open(kc_path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(c)
+            print(f"[+] Guarded isDeviceConfiguredForPasskeys in {kc_path}.")
+            count += 1
+    return count
+
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
     kcg_patched = patch_kcg_byte_order(root)
@@ -718,7 +747,8 @@ def main():
     ca_patched = patch_ca_renderer_layer_tree(root)
     ax_patched = patch_ax_private_constants(root)
     glass_patched = patch_remote_cocoa_glass_effect(root)
-    print(f"[✔] macOS 15 SDK compatibility patch complete (kCGImageByteOrder32Host: {kcg_patched}, Display: {display_patched}, base/process: {proc_patched}, ca_renderer_layer_tree: {ca_patched}, ax_constants: {ax_patched}, remote_cocoa_glass: {glass_patched}).")
+    fido_patched = patch_fido_icloud_keychain(root)
+    print(f"[✔] macOS 15 SDK compatibility patch complete (kCGImageByteOrder32Host: {kcg_patched}, Display: {display_patched}, base/process: {proc_patched}, ca_renderer_layer_tree: {ca_patched}, ax_constants: {ax_patched}, remote_cocoa_glass: {glass_patched}, fido_icloud_keychain: {fido_patched}).")
 
 if __name__ == "__main__":
     main()
