@@ -739,6 +739,84 @@ def patch_fido_icloud_keychain(root: str) -> int:
             count += 1
     return count
 
+def patch_browser_native_widget_mac(root: str) -> int:
+    count = 0
+    guard_open = "#if defined(__MAC_26_0) && __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_26_0\n"
+    guard_close = "\n#endif"
+    old_glass_class = (
+        "API_AVAILABLE(macos(26.0))\n"
+        "@interface GlassFrameBackgroundView : NSGlassEffectView\n"
+        "@end\n\n"
+        "@implementation GlassFrameBackgroundView\n"
+        "- (NSView*)hitTest:(NSPoint)point {\n"
+        "  return nil;\n"
+        "}\n"
+        "@end"
+    )
+    old_glass_usage = (
+        "  if (@available(macOS 26.0, *)) {\n"
+        "    GetNSWindowHost()->SetLayerAndCompositorOpaque(false);\n"
+        "    [ns_window setOpaque:NO];\n\n"
+        "    // A completely transparent background ([NSColor clearColor]) causes AppKit\n"
+        "    // to continuously invalidate the window surface, resulting in high CPU\n"
+        "    // and energy usage. Using an almost-transparent color (alpha 0.001) avoids\n"
+        "    // this performance issue while remaining visually indistinguishable.\n"
+        "    [ns_window setBackgroundColor:[[NSColor windowBackgroundColor]\n"
+        "                                      colorWithAlphaComponent:0.001]];\n\n"
+        "    if (!glass_background_view_) {\n"
+        "      NSView* const content_view = [ns_window contentView];\n\n"
+        "      NSGlassEffectView* const glass_view =\n"
+        "          [[GlassFrameBackgroundView alloc] initWithFrame:content_view.bounds];\n"
+        "      glass_view.wantsLayer = YES;\n"
+        "      glass_view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;\n"
+        "      glass_view.style = NSGlassEffectViewStyleRegular;\n\n"
+        "      glass_view.tintColor = [NSColor clearColor];\n\n"
+        "      NSView* tint_view = [[NSView alloc] initWithFrame:glass_view.bounds];\n"
+        "      tint_view.wantsLayer = YES;\n"
+        "      tint_view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;\n\n"
+        "      tint_view_ = tint_view;\n"
+        "      [glass_view addSubview:tint_view_];\n\n"
+        "      glass_background_view_ = glass_view;\n"
+        "      [content_view addSubview:glass_background_view_\n"
+        "                    positioned:NSWindowBelow\n"
+        "                    relativeTo:nil];\n\n"
+        "      NSView* opaque_view =\n"
+        "          [[OpaqueFrameBackgroundView alloc] initWithFrame:content_view.bounds];\n"
+        "      opaque_view.identifier =\n"
+        "          remote_cocoa::kOpaqueFrameBackgroundViewIdentifier;\n"
+        "      opaque_view.wantsLayer = YES;\n"
+        "      opaque_view.layer.opaque = YES;\n"
+        "      opaque_background_view_ = opaque_view;\n"
+        "      [content_view addSubview:opaque_background_view_\n"
+        "                    positioned:NSWindowBelow\n"
+        "                    relativeTo:glass_background_view_];\n"
+        "    }\n\n"
+        "    UpdateBackgroundGeometry();\n"
+        "    UpdateBackgroundColor();\n"
+        "  }"
+    )
+    for base_root in [root, os.path.join(root, "engine-src")]:
+        bnw_path = os.path.join(
+            base_root, "chrome", "browser", "ui", "views", "frame", "browser_native_widget_mac.mm"
+        )
+        if not os.path.exists(bnw_path):
+            continue
+        with open(bnw_path, "r", encoding="utf-8", errors="ignore") as f:
+            c = f.read()
+        modified = False
+        if old_glass_class in c and (guard_open + "API_AVAILABLE(macos(26.0))") not in c:
+            c = c.replace(old_glass_class, guard_open + old_glass_class + guard_close, 1)
+            modified = True
+        if old_glass_usage in c and (guard_open + "  if (@available(macOS 26.0, *))") not in c:
+            c = c.replace(old_glass_usage, guard_open + old_glass_usage + guard_close, 1)
+            modified = True
+        if modified:
+            with open(bnw_path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(c)
+            print(f"[+] Guarded NSGlassEffectView/GlassFrameBackgroundView in {bnw_path}.")
+            count += 1
+    return count
+
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
     kcg_patched = patch_kcg_byte_order(root)
@@ -748,7 +826,8 @@ def main():
     ax_patched = patch_ax_private_constants(root)
     glass_patched = patch_remote_cocoa_glass_effect(root)
     fido_patched = patch_fido_icloud_keychain(root)
-    print(f"[✔] macOS 15 SDK compatibility patch complete (kCGImageByteOrder32Host: {kcg_patched}, Display: {display_patched}, base/process: {proc_patched}, ca_renderer_layer_tree: {ca_patched}, ax_constants: {ax_patched}, remote_cocoa_glass: {glass_patched}, fido_icloud_keychain: {fido_patched}).")
+    bnw_patched = patch_browser_native_widget_mac(root)
+    print(f"[✔] macOS 15 SDK compatibility patch complete (kCGImageByteOrder32Host: {kcg_patched}, Display: {display_patched}, base/process: {proc_patched}, ca_renderer_layer_tree: {ca_patched}, ax_constants: {ax_patched}, remote_cocoa_glass: {glass_patched}, fido_icloud_keychain: {fido_patched}, browser_native_widget_mac: {bnw_patched}).")
 
 if __name__ == "__main__":
     main()
