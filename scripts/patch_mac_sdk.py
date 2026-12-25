@@ -817,6 +817,32 @@ def patch_browser_native_widget_mac(root: str) -> int:
             count += 1
     return count
 
+def patch_cdp_actor_session_tracker(root: str) -> int:
+    count = 0
+    old_guard = "#if BUILDFLAG(ENTERPRISE_CDP_ATTRIBUTION)"
+    new_guard = (
+        "#if BUILDFLAG(ENTERPRISE_CDP_ATTRIBUTION) && "
+        "BUILDFLAG(ENTERPRISE_CLOUD_CONTENT_ANALYSIS)"
+    )
+    rel_paths = [
+        os.path.join("chrome", "browser", "devtools", "chrome_devtools_manager_delegate.h"),
+        os.path.join("chrome", "browser", "devtools", "chrome_devtools_manager_delegate.cc"),
+    ]
+    for base_root in [root, os.path.join(root, "engine-src")]:
+        for rel_path in rel_paths:
+            target_path = os.path.join(base_root, rel_path)
+            if not os.path.exists(target_path):
+                continue
+            with open(target_path, "r", encoding="utf-8", errors="ignore") as f:
+                c = f.read()
+            if old_guard in c and new_guard not in c:
+                c = c.replace(old_guard, new_guard)
+                with open(target_path, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(c)
+                print(f"[+] Guarded ENTERPRISE_CDP_ATTRIBUTION in {target_path}.")
+                count += 1
+    return count
+
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
     kcg_patched = patch_kcg_byte_order(root)
@@ -827,7 +853,8 @@ def main():
     glass_patched = patch_remote_cocoa_glass_effect(root)
     fido_patched = patch_fido_icloud_keychain(root)
     bnw_patched = patch_browser_native_widget_mac(root)
-    print(f"[✔] macOS 15 SDK compatibility patch complete (kCGImageByteOrder32Host: {kcg_patched}, Display: {display_patched}, base/process: {proc_patched}, ca_renderer_layer_tree: {ca_patched}, ax_constants: {ax_patched}, remote_cocoa_glass: {glass_patched}, fido_icloud_keychain: {fido_patched}, browser_native_widget_mac: {bnw_patched}).")
+    cdp_patched = patch_cdp_actor_session_tracker(root)
+    print(f"[✔] macOS 15 SDK compatibility patch complete (kCGImageByteOrder32Host: {kcg_patched}, Display: {display_patched}, base/process: {proc_patched}, ca_renderer_layer_tree: {ca_patched}, ax_constants: {ax_patched}, remote_cocoa_glass: {glass_patched}, fido_icloud_keychain: {fido_patched}, browser_native_widget_mac: {bnw_patched}, cdp_actor_session_tracker: {cdp_patched}).")
 
 if __name__ == "__main__":
     main()
