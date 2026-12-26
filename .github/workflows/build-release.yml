@@ -78,6 +78,10 @@ jobs:
     steps:
       - name: Maximize Runner Disk Space
         run: |
+          JOB_START_UTC=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          echo "OF_JOB_START_UTC=$JOB_START_UTC" >> "$GITHUB_ENV"
+          echo "[+] Job start UTC recorded: $JOB_START_UTC"
+
           echo "Initial disk space:"
           df -h
           sudo rm -rf /usr/share/dotnet
@@ -580,8 +584,9 @@ jobs:
             find out/Default/gen -type f -exec touch -d "2026-01-02 00:00:00" {} + 2>/dev/null || true
           fi
 
-          echo "[+] Starting main Chrome binary compilation with soft timeout (310m)..."
-          timeout 310m ninja -d explain -C out/Default chrome || true
+          BUDGET_MIN=$(python3 -c 'import datetime, os; s = os.environ.get("OF_JOB_START_UTC", ""); e = (datetime.datetime.now(datetime.timezone.utc) - datetime.datetime.fromisoformat(s.replace("Z", "+00:00"))).total_seconds() / 60.0 if s else 0.0; print(int(min(300, max(60, 330 - int(e)))))')
+          echo "[+] Starting main Chrome binary compilation with dynamic soft timeout (${BUDGET_MIN}m)..."
+          timeout --kill-after=30s "${BUDGET_MIN}m" ninja -d explain -C out/Default chrome || true
 
           echo "[+] Final CCache Statistics:"
           ccache -s
@@ -661,6 +666,12 @@ jobs:
       matrix:
         edition: ${{ fromJson(needs.prepare-matrix.outputs.editions) }}
     steps:
+      - name: Record Job Start Time
+        run: |
+          JOB_START_UTC=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          echo "OF_JOB_START_UTC=$JOB_START_UTC" >> "$GITHUB_ENV"
+          echo "[+] Job start UTC recorded: $JOB_START_UTC"
+
       - name: Checkout OmniForge Repository
         uses: actions/checkout@v4
 
@@ -1244,11 +1255,12 @@ jobs:
             fi
           fi
 
-          echo "[+] Starting main Chrome binary compilation with soft timeout (310m)..."
+          BUDGET_MIN=$(python3 -c 'import datetime, os; s = os.environ.get("OF_JOB_START_UTC", ""); e = (datetime.datetime.now(datetime.timezone.utc) - datetime.datetime.fromisoformat(s.replace("Z", "+00:00"))).total_seconds() / 60.0 if s else 0.0; print(int(min(270, max(60, 325 - int(e)))))')
+          echo "[+] Starting main Chrome binary compilation with dynamic soft timeout (${BUDGET_MIN}m)..."
           if command -v gtimeout &>/dev/null; then
-            gtimeout 310m ninja -d explain -C out/Default chrome || true
+            gtimeout --kill-after=30s "${BUDGET_MIN}m" ninja -d explain -C out/Default chrome || true
           elif command -v timeout &>/dev/null; then
-            timeout 310m ninja -d explain -C out/Default chrome || true
+            timeout --kill-after=30s "${BUDGET_MIN}m" ninja -d explain -C out/Default chrome || true
           else
             ninja -d explain -C out/Default chrome || true
           fi
